@@ -217,7 +217,8 @@ def side_traffic_type(road, right):
     pedestrians = road.pedestrians[0 if right else 1]
     traffic_type = road.traffic_type
     if len(side.lanes) == 0:
-        if traffic_type == 0 or (traffic_type == 1 and pedestrians):
+        # only the pedestrians of the side (the inner side of the ring roads of a roundabout has none)
+        if traffic_type in (0, 1) and pedestrians:
             traffic_type = 1
         else:
             traffic_type = 3
