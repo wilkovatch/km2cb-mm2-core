@@ -187,6 +187,18 @@ namespace Api {
             Log("     city.validate: " + res["errors"] + " errors, " + res["warnings"] + " warnings in " + res["durationMs"].Value<double>().ToString("0") + " ms");
             var errors = ((JArray)res["items"]).Where(i => i["level"].Value<string>() == "error" && i["element"]?["name"]?.Value<string>() == name).ToList();
             Check("the intersection exports without errors" + (errors.Count > 0 ? " (" + errors[0]["message"] + ")" : ""), errors.Count == 0);
+
+            //a load with the panel open (the reload of the menu, which unlike the API doesn't close it): the panel must not
+            //list the sidewalks of the deleted intersection, whose roads are freed while loading
+            await Call("city.save");
+            builder.SelectObject(intersection.geo, true, null);
+            await Frames(2);
+            Check("the panel is open before the reload", panel.ActiveSelf() && Field<List<int>>("listedSidewalks").Count > 0);
+            var loaded = await Operations.CityFiles.Load(M, PreferencesManager.workingDirectory, new CityDecoder.LoadOptions { interaction = new Operations.FixedInteraction() });
+            M.worldChanged = true;
+            M.ProcessUpdate();
+            History.UndoManager.Clear();
+            Check("a load with the intersection panel open (" + loaded.message + ")", loaded.success && !panel.ActiveSelf());
         }
     }
 }
