@@ -55,7 +55,7 @@ class RoadPaths:
 class BaiRoadEnd:
     def __init__(self):
         self.intersection = None  # the BaiIntersection, None for a free end
-        self.rule = 0  # what the vehicles do at the end: 0 FIFO, 1 traffic light, 2 stop sign, 3 never stop
+        self.rule = 0  # what the vehicles do at the end: 0 FIFO (stop sign), 1 traffic light, 2 always stop (never go on), 3 never stop
         self.traffic_light = None  # a traffic light placed by hand: (position, rotation quaternion (x, y, z, w))
 
 

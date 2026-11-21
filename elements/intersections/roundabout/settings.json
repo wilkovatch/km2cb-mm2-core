@@ -1,0 +1,7 @@
+{
+	"algorithm": "roundabout",
+	"roadTexture": "texture1",
+	"defaultCrosswalkTexture": "texture2",
+	"roadStartCrosswalkTexture": "startCrosswalkTex",
+	"roadEndCrosswalkTexture": "endCrosswalkTex"
+}

@@ -292,6 +292,9 @@ namespace Api {
                 } else if (focus == "intersectionSidewalks") {
                     await NewCity();
                     await IntersectionSidewalks();
+                } else if (focus == "roundabouts") {
+                    await NewCity();
+                    await Roundabouts();
                 } else if (focus == "dependencies") {
                     await NewCity();
                     await Roads();

@@ -9,6 +9,7 @@ from psdl_parts import ExportedCityElement, get_tex
 from traffic.network import BaiNetworkBuilder, is_seamless
 from traffic.rooms import RoomFinder
 from decals import export_decals, export_extra_decals
+from roundabout import get_roundabout_intersection
 
 # The game draws a road room of many sections broken (no road texture, missing divider walls; seen in game on a
 # 110-section room, while 57 sections looked right; stock rooms have at most 15). Longer PSDL roads are exported as
@@ -814,43 +815,7 @@ class JsonProcessor:
                 if rs is not None and not degenerate:
                     self.get_junction_rail(res, rs, p['vertices'], p['indices'], cur_block, intersection)
             elif typ == 'junction_0': #sidewalk
-                elem = ExportedCityElement()
-                sw_indices = []
-                sw_vertices = []
-                # the sections of the junction are pairs of the two sides, each repeating its vertices where only the other
-                # one advances (other segments on the outer side, see sidewalksMatch in the builder's ExportGeometry): the
-                # road-style sections take them as they are
-                road_style = state_bool(state, 'fixSidewalksUV')
-                if road_style:
-                    for j in range(len(p['vertices']) - 4, -1, -4):
-                        for n in range(3):
-                            sw_vertices.append(p['vertices'][j])
-                        sw_vertices.append(p['vertices'][j + 3])
-                        if j < len(p['vertices']) - 4:
-                            sw_indices.extend(self.get_section_indices_rev(2, 4, j // 4))
-                else:
-                    for j in range(len(p['vertices']) - 4, -1, -4):
-                        sw_vertices.append(p['vertices'][j + 3])
-                        sw_vertices.append(p['vertices'][j])
-                        if j < len(p['vertices']) - 4:
-                            sw_indices.extend(self.get_section_indices(0, 2, j // 4))
-                elem.indices = sw_indices
-                elem.vertices = sw_vertices
-                elem.properties['original_name'] = intersection['data']['name']
-                if road_style:
-                    elem.name = str(cur_block) + '_ROADS'
-                    tex0 = self.get_tex(state_val(state, 'texture0'))
-                    elem.mat = tex0 + ',' + tex0 + ',' + tex0
-                else:
-                    elem.name = str(cur_block) + '_SW'
-                    elem.mat = ''
-                    # the sidewalk texture first: the writer takes it as the sidewalk texture of the intersection
-                    # (the one after its road texture, used by the sidewalk strips), the others are unused
-                    for i in ['0', '1', '2']:
-                        comma = ',' if i != '2' else ''
-                        elem.mat += self.get_tex(state_val(state, 'texture' + i)) + comma
-                res.append(elem)
-                block.append(sw_vertices)
+                block.append(self.get_intersection_sidewalk(res, p['vertices'], state, cur_block, intersection['data']['name']))
             elif typ == 'terrain' or typ == 'crosswalk':
                 name = '_CW' if typ == 'crosswalk' else '_IS'
                 elem = ExportedCityElement()
@@ -870,6 +835,48 @@ class JsonProcessor:
                 if not traffic_added and typ == 'terrain' and len(roadsJ) > 0:
                     self.traffic_intersections.append([elem, intersection, cur_block])
                     traffic_added = True
+
+    def get_intersection_sidewalk(self, res, vertices, state, cur_block, original_name):
+        # a sidewalk strip of an intersection from the vertices of its sections (4 each, as the intersectionSidewalk
+        # component of the psdl type: the curb at road level, the curb at the top twice, the outer edge at the top), as a
+        # SW part (or ROADS with fixSidewalksUV); returns its vertices (for the perimeter of the room)
+        elem = ExportedCityElement()
+        sw_indices = []
+        sw_vertices = []
+        # the sections of the junction are pairs of the two sides, each repeating its vertices where only the other
+        # one advances (other segments on the outer side, see sidewalksMatch in the builder's ExportGeometry): the
+        # road-style sections take them as they are
+        road_style = state_bool(state, 'fixSidewalksUV')
+        if road_style:
+            for j in range(len(vertices) - 4, -1, -4):
+                for n in range(3):
+                    sw_vertices.append(vertices[j])
+                sw_vertices.append(vertices[j + 3])
+                if j < len(vertices) - 4:
+                    sw_indices.extend(self.get_section_indices_rev(2, 4, j // 4))
+        else:
+            for j in range(len(vertices) - 4, -1, -4):
+                sw_vertices.append(vertices[j + 3])
+                sw_vertices.append(vertices[j])
+                if j < len(vertices) - 4:
+                    sw_indices.extend(self.get_section_indices(0, 2, j // 4))
+        elem.indices = sw_indices
+        elem.vertices = sw_vertices
+        elem.properties['original_name'] = original_name
+        if road_style:
+            elem.name = str(cur_block) + '_ROADS'
+            tex0 = self.get_tex(state_val(state, 'texture0'))
+            elem.mat = tex0 + ',' + tex0 + ',' + tex0
+        else:
+            elem.name = str(cur_block) + '_SW'
+            elem.mat = ''
+            # the sidewalk texture first: the writer takes it as the sidewalk texture of the intersection
+            # (the one after its road texture, used by the sidewalk strips), the others are unused
+            for i in ['0', '1', '2']:
+                comma = ',' if i != '2' else ''
+                elem.mat += self.get_tex(state_val(state, 'texture' + i)) + comma
+        res.append(elem)
+        return sw_vertices
 
     def get_pkg_road_through(self,
                              road,
@@ -932,14 +939,25 @@ class JsonProcessor:
             self.traffic_intersections.append([traf_elem, intersection, cur_block])
 
     def get_intersection(self, res, intersection, manual_blocks):
-        state = intersection['data']['fields']['state']
-        instance_state = intersection['data']['fields']['instanceState']
-        if state['type'] != 'psdl' or is_seamless(intersection):
+        fields = intersection['data']['fields']
+        state = fields['state']
+        instance_state = fields['instanceState']
+        # the generation algorithm of the type (see the builder's IntersectionAlgorithms): the default one for the psdl
+        # type, the roundabouts (roundabout.py) for the roundabout type
+        algorithm = fields.get('algorithm', 'default')
+        if is_seamless(intersection) or (algorithm == 'default' and state['type'] != 'psdl'):
             return
-        if intersection['data']['fields'].get('geometryless'):
+        if fields.get('geometryless'):
             # only roads without geometry: no parts, in the room it lies over (see resolve_traffic_rooms)
             if len(intersection['roads']) > 0:
                 self.traffic_intersections.append([None, intersection, None])
+            return
+        if algorithm == 'roundabout':
+            get_roundabout_intersection(self, res, intersection, manual_blocks)
+            return
+        if algorithm != 'default':
+            report.warning('the intersection algorithm ' + str(algorithm) + ' is not exported',
+                           element=intersection['data']['name'], kind='intersection')
             return
         block_perimeters = self.block_perimeters
         mesh = intersection['data']['mesh']
@@ -1395,15 +1413,18 @@ class JsonProcessor:
         return t1 >= 0 and t2 >= 0 and t2 < 1 # exclude ==1 because we are testing consecutive segments
 
     def is_point_inside_polygon(self, point, polygon):
-        count = 0
-        pointb = (point[0], point[2])
-        for i in range(len(polygon)):
-            p1 = polygon[i]
-            p2 = polygon[(i + 1) if (i < len(polygon) - 1) else 0]
-            p1b = (p1[0], p1[2])
-            p2b = (p2[0], p2[2])
-            count += 1 if self.does_ray_intersect_segment(pointb, (1.0, 0.0), p1b, p2b) else 0
-        return count % 2 != 0
+        # even-odd test with a ray towards +x: an edge counts if it spans the z of the point (one end above it, the other
+        # at or below), so that a ray through a vertex counts it once where the polygon crosses the ray and not at all
+        # where it only touches it (e.g. the shared centre of the island sectors of a roundabout)
+        inside = False
+        x, z = point[0], point[2]
+        n = len(polygon)
+        for i in range(n):
+            x1, z1 = polygon[i][0], polygon[i][2]
+            x2, z2 = polygon[(i + 1) % n][0], polygon[(i + 1) % n][2]
+            if (z1 > z) != (z2 > z) and x1 + (z - z1) * (x2 - x1) / (z2 - z1) >= x:
+                inside = not inside
+        return inside
 
     def is_point_in_bounds(self, point, bounds):
         return point[0] >= bounds[0][0] and \

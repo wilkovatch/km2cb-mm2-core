@@ -4344,6 +4344,25 @@
         "name": "Default",
         "type": "psdl",
         "fixSidewalksUV": false
+      },
+      {
+        "sizeIncrease": 0.0,
+        "texture0": "texture/swalk_inter_f.tex",
+        "texture1": "texture/rinter_f.tex",
+        "texture2": "texture/rxwalk_f.tex",
+        "texture3": "texture/s_grass.tex",
+        "echo": false,
+        "ringWidth": 8.0,
+        "ringLanes": 1,
+        "entryRadius": 8.0,
+        "islandSegments": 32,
+        "islandRimWidth": 1.0,
+        "sidewalkSegments": 10,
+        "fixSidewalksUV": false,
+        "entryRule": 0,
+        "Name": "Roundabout",
+        "name": "Roundabout",
+        "type": "roundabout"
       }
     ],
     "rail": [

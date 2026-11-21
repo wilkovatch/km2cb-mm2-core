@@ -17,6 +17,7 @@ No original game data is included with the core. Open or create a city using thi
 
 ## Features
 
+- Roundabouts: an intersection type with a raised island and a one-way ring, exported as a room and a traffic intersection per entry
 - Roads, intersections and terrain patches exported as PSDL rooms, with railings, prop rules, low LOD road textures and optional export as PKG meshes with their bounds
 - Ambient traffic paths (BAI), with lanes, parking, cable car lines and direction arrows in the editor, and BAI-only roads for traffic over other surfaces
 - Visible sets of the rooms (CPVS), computed from the buildings and the ground

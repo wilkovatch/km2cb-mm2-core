@@ -1,5 +1,6 @@
 """Draws where the ambient cars go at the intersections and the paths they take through them, as the game drives them
-(see traffic/ambient.py of the exporter): an info item per lane arriving at the intersection, with its paths. Run by the
+(see traffic/ambient.py of the exporter): an info item per lane arriving at the intersection, with its paths, and per
+road of the ring of a roundabout (or of an intersection split into a ring), with its lanes and pedestrians. Run by the
 program (the check:trafficPaths button of the intersections) with the export JSON of the city, whose "check" has the
 targets ({"kind": "intersection", "id": <index>})."""
 from pathlib import Path
@@ -15,6 +16,9 @@ from traffic.ambient import IntersectionTraffic, LEFT, RIGHT, STRAIGHT, U_TURN
 from utils import state_val
 
 COLOURS = {RIGHT: '#2e86de', STRAIGHT: '#2e9e44', LEFT: '#e67e22', U_TURN: '#d62828'}
+# the lanes and the pedestrian paths of the ring roads of a roundabout (or of a split intersection)
+RING_LANE = '#7f8c8d'
+RING_PEDESTRIANS = '#8e44ad'
 TURN_NAMES = {RIGHT: 'right', STRAIGHT: 'straight on', LEFT: 'left', U_TURN: 'U-turn'}
 
 
@@ -89,6 +93,25 @@ def main():
             for code, message in result.problems:
                 report.warning(result.road.road.name + ', ' + lane + ': ' + message, element=name, kind='intersection',
                                code=code, position=position, overlay=overlay)
+        # the roads of the ring joining the BAI intersections (a roundabout, or an intersection with too many roads):
+        # their lanes and the paths of their pedestrians
+        for road in jp.network.roads:
+            if not str(road.name).startswith(name + ' [BAI ring '):
+                continue
+            overlay = [{'type': 'polyline', 'points': [[float(c) for c in p] for p in lane], 'color': RING_LANE}
+                       for side in (road.paths.right, road.paths.left) for lane in side.lanes]
+            with_pedestrians = False
+            for side, on in ((road.paths.right, road.pedestrians[0]), (road.paths.left, road.pedestrians[1])):
+                if not on:
+                    continue
+                with_pedestrians = True
+                path = side.sidewalk or [[(a[k] + b[k]) / 2 for k in range(3)] for a, b in zip(side.curb, side.outer)]
+                overlay.append({'type': 'polyline', 'points': [[float(c) for c in p] for p in path], 'color': RING_PEDESTRIANS})
+            lanes = len(road.paths.right.lanes) + len(road.paths.left.lanes)
+            text = road.name + ': ' + str(lanes) + (' lane' if lanes == 1 else ' lanes') + (', pedestrians' if with_pedestrians else '')
+            first = (road.paths.right.lanes + road.paths.left.lanes or [road.paths.right.curb])[0][0]
+            report.info(text, element=name, kind='intersection', code='traffic_ring', position=[float(c) for c in first],
+                        overlay=overlay)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,8 @@
+[
+	{
+		"name": "roundabout",
+		"size": "roundabout.size",
+		"generate": "roundabout.generate",
+		"addSizeIncrease": false
+	}
+]

@@ -1,0 +1,133 @@
+{
+	"parameters": [
+		{
+			"name": "echo",
+			"label": "RD_ECHO",
+			"tooltip": "RD_ECHO_TOOLTIP",
+			"type": "bool"
+		},
+		{
+			"name": "blockNumber",
+			"label": "BLOCK_NUMBER",
+			"placeholder": "VALUE_PH",
+			"tooltip": "BLOCK_NUMBER_TOOLTIP",
+			"type": "int"
+		},
+		{
+			"name": "fixSidewalksUV",
+			"label": "RD_FIX_SIDEWALKS_UV",
+			"tooltip": "RD_FIX_SIDEWALKS_UV_TOOLTIP",
+			"type": "bool"
+		},
+		{
+			"name": "texture0",
+			"label": "IS_TEX_0",
+			"placeholder": "TEXTURE_PH",
+			"type": "texture"
+		},
+		{
+			"name": "texture1",
+			"label": "IS_TEX_1",
+			"placeholder": "TEXTURE_PH",
+			"type": "texture"
+		},
+		{
+			"name": "texture2",
+			"label": "IS_TEX_2",
+			"placeholder": "TEXTURE_PH",
+			"type": "texture"
+		},
+		{
+			"name": "texture3",
+			"label": "RB_TEX_3",
+			"placeholder": "TEXTURE_PH",
+			"type": "texture"
+		},
+		{
+			"name": "warp",
+			"label": "RD_WARP",
+			"tooltip": "RD_WARP_TOOLTIP",
+			"type": "bool",
+			"instanceSpecific": true
+		},
+		{
+			"name": "exportToPKG",
+			"label": "EXPORT_TO_PKG",
+			"type": "bool",
+			"instanceSpecific": true
+		},
+		{
+			"name": "hudmapCategory",
+			"label": "HUDMAP_CATEGORY",
+			"tooltip": "HUDMAP_CATEGORY_TOOLTIP",
+			"type": "enum",
+			"enumLabels": [
+				"HUDMAP_CATEGORY_AUTO",
+				"HUDMAP_CATEGORY_GROUND",
+				"HUDMAP_CATEGORY_GRASS",
+				"HUDMAP_CATEGORY_WATER",
+				"HUDMAP_CATEGORY_BUILDING",
+				"HUDMAP_CATEGORY_LANDMARK",
+				"HUDMAP_CATEGORY_ROAD",
+				"HUDMAP_CATEGORY_HIDDEN"
+			]
+		},
+		{
+			"name": "ringWidth",
+			"label": "RB_RING_WIDTH",
+			"placeholder": "VALUE_PH",
+			"tooltip": "RB_RING_WIDTH_TOOLTIP",
+			"type": "float"
+		},
+		{
+			"name": "ringLanes",
+			"label": "RB_RING_LANES",
+			"placeholder": "VALUE_PH",
+			"tooltip": "RB_RING_LANES_TOOLTIP",
+			"type": "int"
+		},
+		{
+			"name": "entryRadius",
+			"label": "RB_ENTRY_RADIUS",
+			"placeholder": "VALUE_PH",
+			"tooltip": "RB_ENTRY_RADIUS_TOOLTIP",
+			"type": "float"
+		},
+		{
+			"name": "islandSegments",
+			"label": "RB_ISLAND_SEGMENTS",
+			"placeholder": "VALUE_PH",
+			"tooltip": "RB_ISLAND_SEGMENTS_TOOLTIP",
+			"type": "int"
+		},
+		{
+			"name": "islandRimWidth",
+			"label": "RB_ISLAND_RIM_WIDTH",
+			"placeholder": "VALUE_PH",
+			"tooltip": "RB_ISLAND_RIM_WIDTH_TOOLTIP",
+			"type": "float"
+		},
+		{
+			"name": "entryRule",
+			"label": "RB_ENTRY_RULE",
+			"tooltip": "RB_ENTRY_RULE_TOOLTIP",
+			"type": "enum",
+			"enumLabels": [
+				"RB_ENTRY_RULE_FIFO",
+				"RB_ENTRY_RULE_NEVER_STOP"
+			]
+		}
+	],
+	"staticDefinitions": [
+		{
+			"name": "uMult",
+			"type": "float",
+			"value": "-0.25"
+		},
+		{
+			"name": "vMult",
+			"type": "float",
+			"value": "-0.25"
+		}
+	]
+}

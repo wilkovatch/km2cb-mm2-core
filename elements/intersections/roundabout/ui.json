@@ -1,0 +1,106 @@
+{
+	"label": "ROUNDABOUT",
+	"menuWidth": 1.5,
+	"tabs": [
+		{
+			"label": "IS_TAB_MAIN",
+			"elements": [
+				{
+					"name": "mainGroup",
+					"width": 1.5
+				},
+				{
+					"name": "echo",
+					"width": 0.75
+				},
+				{
+					"name": "warp",
+					"width": 0.75
+				},
+				{
+					"name": "hudmapCategory",
+					"width": 1.5
+				},
+				{
+					"name": "texture0",
+					"width": 1.5
+				},
+				{
+					"name": "texture1",
+					"width": 1.5
+				},
+				{
+					"name": "texture2",
+					"width": 1.5
+				},
+				{
+					"name": "texture3",
+					"width": 1.5
+				},
+				{
+					"name": "check:trafficPaths",
+					"width": 1.5
+				}
+			]
+		},
+		{
+			"label": "RB_TAB_ROUNDABOUT",
+			"elements": [
+				{
+					"name": "ringWidth",
+					"width": 0.75
+				},
+				{
+					"name": "ringLanes",
+					"width": 0.75
+				},
+				{
+					"name": "entryRadius",
+					"width": 0.75
+				},
+				{
+					"name": "islandRimWidth",
+					"width": 0.75
+				},
+				{
+					"name": "islandSegments",
+					"width": 1.5
+				},
+				{
+					"name": "entryRule",
+					"width": 1.5
+				}
+			]
+		},
+		{
+			"label": "IS_TAB_SIDEWALKS",
+			"elements": [
+				{
+					"name": "sidewalksGroup",
+					"width": 1.5
+				},
+				{
+					"name": "fixSidewalksUV",
+					"width": 1.5
+				},
+				{
+					"name": "sidewalkListGroup",
+					"width": 1.5
+				}
+			]
+		},
+		{
+			"label": "IS_TAB_ADVANCED",
+			"elements": [
+				{
+					"name": "blockNumber",
+					"width": 1.5
+				},
+				{
+					"name": "exportToPKG",
+					"width": 1.5
+				}
+			]
+		}
+	]
+}

@@ -4,6 +4,10 @@
 # this way are a single BAI road through the rooms of all of them (a chain), other ones get a two-road intersection
 # sharing the room of one of the roads, where vehicles never stop.
 #
+# Roundabouts (the roundabout type, see roundabout.py) are a ring of BAI intersections too, one per sector (each in the
+# room of its sector, so the game finds it there), joined by one-way roads around the island (the ring) where the cars
+# never stop; the roads entering it have the end rule of its entryRule parameter.
+#
 # Intersections with more BAI roads than MM2 can handle (see MAX_INTERSECTION_ROADS in the BAI writer) become a ring of
 # smaller BAI intersections in the same room, each with a few of the roads, joined by two-way roads only for the cars
 # (along an arc around the centre, where they never stop). All of them are in the room of the intersection, so the
@@ -33,6 +37,17 @@ SPLIT_RING_STEP = 5.0
 SEAMLESS_EPSILON = 0.03
 
 RULE_NEVER_STOP = 3
+# the distance of the ring roads of a roundabout from its intersections (along the ring), at most a quarter of the arc
+ROUNDABOUT_RING_END_DISTANCE = 4.0
+# the ring roads of a roundabout: their shortest length (m, on a degenerate corner) and the largest turn between their
+# sections (radians, under the 10 degrees of the corners of the BAI writer)
+ROUNDABOUT_RING_MIN_LENGTH = 4.0
+ROUNDABOUT_RING_MAX_TURN = math.radians(6.0)
+# the shortest arc (m, along the curb) of a corner of a roundabout whose ring road has pedestrians: the pedestrians walk
+# from the end of a road to the ring road and on to the next road, turning sharply at both ends, and the game aims 6 m
+# ahead on an unclamped curve, so on the short ring roads of the sharp corners (tips between close roads) they circle;
+# without pedestrians there, they turn back at the end of the road
+ROUNDABOUT_RING_PED_MIN_LENGTH = 10.0
 
 
 def is_seamless(intersection):
@@ -61,6 +76,31 @@ def surface_height(elem, x, z, default):
     return float(np.max((l1 * a[:, 1] + l2 * b[:, 1] + l3 * c[:, 1])[inside]))
 
 
+def ray_polyline(centre, a, points):
+    # where the ray from the centre at the angle a (atan2(z, x)) crosses a polyline (the farthest crossing), or the
+    # point of the polyline nearest to the ray in angle when it doesn't cross it
+    c = np.asarray(centre, dtype=float)
+    d = np.array((math.cos(a), math.sin(a)))
+    pts = [np.asarray(p, dtype=float) for p in points]
+    best, best_t = None, -1.0
+    for p, q in zip(pts, pts[1:]):
+        e = np.array((q[0] - p[0], q[2] - p[2]))
+        w = np.array((p[0] - c[0], p[2] - c[2]))
+        den = d[0] * e[1] - d[1] * e[0]
+        if abs(den) < 1e-9:
+            continue
+        t = (w[0] * e[1] - w[1] * e[0]) / den  # along the ray
+        s = (w[0] * d[1] - w[1] * d[0]) / den  # along the segment
+        if t > 0 and -1e-6 <= s <= 1 + 1e-6 and t > best_t:
+            best, best_t = p + (q - p) * min(max(s, 0.0), 1.0), t
+    if best is not None:
+        return best
+
+    def gap(p):
+        return abs((math.atan2(p[2] - c[2], p[0] - c[0]) - a + math.pi) % (2 * math.pi) - math.pi)
+    return min(pts, key=gap)
+
+
 class BaiNetworkBuilder:
     # records: the exported roads, {road id: {'road': road, 'block': its room, 'rooms': all its rooms (a road without
     # geometry, in the rooms it lies over), 'bai_sections': the sections of its mesh used by the BAI}}; intersections: the
@@ -76,6 +116,7 @@ class BaiNetworkBuilder:
         self.chains = []  # the BAI roads of the procedural roads: [(road id, reversed)]
         self.road_map = {}  # road id -> its chain
         self.network = BaiNetwork()
+        self.roundabouts = {}  # intersection id -> the rooms of its sectors (see roundabout.py)
 
     # Roads
 
@@ -368,6 +409,150 @@ class BaiNetworkBuilder:
               + str(MAX_INTERSECTION_ROADS) + '), split into a ring of ' + str(k))
         return {'groups': groups, 'nodes': nodes, 'ring': ring, 'ends': end_nodes}
 
+    def ring_intersection(self, obj, entries):
+        # the BAI intersections of a roundabout (one per sector, in the room of the sector, on the ring at the angle of its
+        # road) and the one-way roads of its ring, in the direction of the traffic; as split_intersection
+        surface, intersection, block = obj
+        fields = intersection['data']['fields']
+        data = fields['algorithmData']
+        secs = data['sectors']
+        rooms = self.roundabouts[intersection['id']]
+        name = intersection['data']['name']
+        centre = np.array(data.get('center') or intersection['center'], dtype=float)
+        direction = 1 if int(data.get('direction', 1)) >= 0 else -1
+        lane_radii = [float(r) for r in data['laneRadii']]
+        ri, ro = float(data['islandRadius']), float(data['outerRadius'])
+        n = len(secs)
+        # the sectors in the direction of the traffic
+        order = sorted(range(n), key=lambda k: (secs[k]['angle'] * direction) % (2 * math.pi))
+        nodes = []
+        for g, k in enumerate(order):
+            nodes.append(BaiIntersection(name + ' [BAI ' + str(g + 1) + '/' + str(n) + ']', rooms[k], np.array(secs[k]['node'], dtype=float)))
+
+        # the road ends on the sectors of their roads (the roads without geometry: on the sector they point to)
+        groups = [[] for _ in range(n)]
+        by_road = {}
+        for g, k in enumerate(order):
+            road_index = int(secs[k]['road']) - 1
+            if 0 <= road_index < len(intersection['roads']):
+                by_road.setdefault(intersection['roads'][road_index], []).append(g)
+        for i, (road_id, at_start) in enumerate(entries):
+            candidates = by_road.get(road_id)
+            if candidates:
+                g = candidates.pop(0)
+            else:
+                section = self.end_section(road_id, at_start)
+                p = np.divide(np.add(section[0], section[-1]), 2)
+                a = math.atan2(p[2] - centre[2], p[0] - centre[0])
+                g = min(range(n), key=lambda m: abs((secs[order[m]]['angle'] - a + math.pi) % (2 * math.pi) - math.pi))
+            groups[g].append(i)
+
+        # the ring: from each intersection to the next one in the direction of the traffic, along the arc of the corner
+        # between their roads where its curb follows the ring (between the fillets: the cars and the pedestrians go
+        # from the roads to the ring and around the mouths of the roads through the intersections, as at the corners of
+        # the other intersections). Its outer side has the sidewalk of the corner, with pedestrians: at the end of a
+        # sidewalk the game's pedestrians go on to the next road of the intersection, and turn back when that side has
+        # none (0x54f390). Everything is concentric, so that the frames of the sections (from the middle between the
+        # outer edges) follow the lanes, and a section every few degrees at most: the writer takes a turn of 10 degrees
+        # between sections for a corner and moves the sidewalk points near it (see bai_writer.spread_corner_points)
+        corners = data.get('corners') or []
+        ring = []
+        r_mid = (ri + ro) / 2
+        for g in range(n):
+            g1 = (g + 1) % n
+            a0, a1 = secs[order[g]]['angle'], secs[order[g1]]['angle']
+            delta = ((a1 - a0) * direction) % (2 * math.pi)
+            if delta < 1e-6:
+                delta = 2 * math.pi
+
+            def offset(a):
+                return ((float(a) - a0) * direction) % (2 * math.pi)
+            corner = next((c for c in corners if offset(c['cutAngle']) < delta), None)
+            margin = min(ROUNDABOUT_RING_END_DISTANCE, r_mid * delta / 4) / r_mid
+            lo, hi = margin, delta - margin
+            arc_length = 0.0
+            if corner is not None:
+                cut = offset(corner['cutAngle'])
+                arc = corner.get('arcAngles')
+                if arc:
+                    lo, hi = sorted((offset(arc[0]), offset(arc[1])))
+                    arc_length = ro * (hi - lo)
+                half = ROUNDABOUT_RING_MIN_LENGTH / 2 / r_mid
+                if hi - lo < 2 * half:
+                    lo, hi = cut - half, cut + half  # a degenerate corner, or a very short arc: around its middle
+                lo, hi = max(lo, 1e-3), min(hi, delta - 1e-3)
+            steps = max(2, int(math.ceil((hi - lo) / ROUNDABOUT_RING_MAX_TURN)), int(math.ceil(r_mid * (hi - lo) / SPLIT_RING_STEP)))
+            with_sidewalk = corner is not None and corner.get('hasSidewalk', True)
+            if with_sidewalk and arc_length < ROUNDABOUT_RING_PED_MIN_LENGTH:
+                with_sidewalk = False
+                roads = [self.road_name(intersection['roads'][int(k) - 1]) for k in corner['roads']]
+                tip = ray_polyline(centre, float(corner['cutAngle']), corner['curb'])
+                report.warning('the pedestrians turn back at the corner of ' + name + ' between ' + ' and '.join(roads)
+                               + ' instead of walking around it: its curb follows the ring for only %.1f m, and they circle on less than %.0f m '
+                               '(a smaller Entry radius, a larger Size increase or roads farther apart make it longer)' % (arc_length, ROUNDABOUT_RING_PED_MIN_LENGTH),
+                               element=name, kind='intersection', position=[float(c) for c in tip])
+            if with_sidewalk:
+                # the radii of the curb and of the outer edge of the corner sidewalk at its middle
+                a_cut = float(corner['cutAngle'])
+                r_curb, r_outer = (math.hypot(q[0] - centre[0], q[2] - centre[2])
+                                   for q in (ray_polyline(centre, a_cut, corner['curb']), ray_polyline(centre, a_cut, corner['outer'])))
+            sections = []
+            outer_left = True
+            for t in range(steps + 1):
+                u = t / steps
+                a = a0 + direction * (lo + (hi - lo) * u)
+                y = nodes[g].centre[1] + (nodes[g1].centre[1] - nodes[g].centre[1]) * u
+                radial = np.array((math.cos(a), 0.0, math.sin(a)))
+                travel = np.array((-math.sin(a), 0.0, math.cos(a))) * direction
+                right = np.array((-travel[2], 0.0, travel[0]))  # as the roads, see paths.py
+                section = [np.array((centre[0] + r * radial[0], y, centre[2] + r * radial[2])) for r in [ri, ri] + lane_radii + [ro, ro]]
+                if with_sidewalk:
+                    # at the height of the sidewalk there, on the circles
+                    for k, (line, r) in ((-2, (corner['curb'], r_curb)), (-1, (corner['outer'], r_outer))):
+                        h = ray_polyline(centre, a, line)[1]
+                        section[k] = np.array((centre[0] + r * radial[0], h, centre[2] + r * radial[2]))
+                outer_left = np.dot(right, radial) <= 0
+                if not outer_left:
+                    section = list(reversed(section))
+                sections.append(section)
+            road = BaiRoad(name + ' [BAI ring ' + str(g + 1) + '-' + str(g1 + 1) + ']', [nodes[g].room, nodes[g1].room],
+                           paths_from_sections(sections, 0, len(lane_radii)))
+            # (right, left): the pedestrians on the outer side
+            road.pedestrians = (bool(with_sidewalk and not outer_left), bool(with_sidewalk and outer_left))
+            road.traffic_type = 0 if with_sidewalk else 2
+            road.geo_sidewalks = with_sidewalk
+            road.start.rule = 0  # no lanes towards it
+            road.end.rule = RULE_NEVER_STOP
+            road.start.intersection, road.end.intersection = nodes[g], nodes[g1]
+            ring.append(road)
+
+        end_nodes = {}
+        for g in range(n):
+            for i in groups[g]:
+                end_nodes[entries[i]] = nodes[g]
+        return {'groups': groups, 'nodes': nodes, 'ring': ring, 'ends': end_nodes, 'entry_rule': self.roundabout_entry_rule(data)}
+
+    @staticmethod
+    def roundabout_entry_rule(data):
+        from roundabout import entry_rule
+        return entry_rule(data)
+
+    @staticmethod
+    def sort_counterclockwise(node):
+        # the road ends of an intersection by increasing atan2(z, x) of the point of each road next to it (as the
+        # generator orders the roads, reversed, see entries)
+        def angle(end):
+            # the middle of the lanes at the end (of the curbs without lanes): the outer edges of the ring roads follow
+            # the corners, far from the lanes near the roads
+            road, at_start = end
+            paths = road.paths
+            k = 0 if at_start else paths.num_sections() - 1
+            lanes = paths.right.lanes + paths.left.lanes
+            points = [lane[k] for lane in lanes] if lanes else [paths.right.curb[k], paths.left.curb[k]]
+            p = np.mean(np.array(points, dtype=float), axis=0)
+            return math.atan2(p[2] - node.centre[2], p[0] - node.centre[0])
+        node.roads.sort(key=angle)
+
     def ring_road(self, name, block, points, directions):
         # a two-way BAI road through the points, without sidewalks, where the cars never stop
         lanes = SPLIT_RING_LANES
@@ -455,7 +640,10 @@ class BaiNetworkBuilder:
         for obj in intersections:
             surface, intersection, block = obj
             entries = self.entries(intersection)
-            split = self.split_intersection(obj, entries)
+            if intersection['id'] in self.roundabouts:
+                split = self.ring_intersection(obj, entries)
+            else:
+                split = self.split_intersection(obj, entries)
             if split is None:
                 node = network.add_intersection(BaiIntersection(intersection['data']['name'], block, intersection['center']))
                 node.roads = [self.entry_end(e) for e in entries]
@@ -469,6 +657,8 @@ class BaiNetworkBuilder:
                     k = len(split['nodes'])
                     node.roads = [self.entry_end(entries[i]) for i in split['groups'][g]]
                     node.roads += [(split['ring'][g], True), (split['ring'][(g - 1) % k], False)]
+                    if 'entry_rule' in split:
+                        self.sort_counterclockwise(node)
 
         # the intersections of the ends of the roads
         def end_intersection(intersection_id, road_id, at_road_start):
@@ -479,6 +669,12 @@ class BaiNetworkBuilder:
             last_id, last_rev = chain[-1]
             road.start.intersection = end_intersection(self.near_intersection(first_id, first_rev), first_id, not first_rev)
             road.end.intersection = end_intersection(self.far_intersection(last_id, last_rev), last_id, last_rev)
+            # the roads entering a roundabout (with lanes towards it) have its rule
+            for end, intersection_id, lanes in ((road.start, self.near_intersection(first_id, first_rev), road.paths.right.lanes),
+                                                (road.end, self.far_intersection(last_id, last_rev), road.paths.left.lanes)):
+                split = splits.get(intersection_id)
+                if split is not None and 'entry_rule' in split and len(lanes) > 0:
+                    end.rule = split['entry_rule']
         return network
 
     def entry_end(self, entry):

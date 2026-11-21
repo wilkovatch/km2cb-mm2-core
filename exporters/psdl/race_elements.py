@@ -6,6 +6,7 @@ import re
 from utils import state_val
 from writers.pathset_writer import PATHSETWriter
 from writers import report
+from roundabout import expand_waypoints
 
 OWNER = '_propertyContainerId'
 IDENTITY = '_elementContainerId'
@@ -54,8 +55,9 @@ def opponents(data, race, professional, fallback=True):
                 continue
             # Copy the state fields rather than mutating the export input shared with other writers.
             adapted = copy.deepcopy(state)
-            adapted['waypoints'] = [{'waypoint': {'localPosition': dict(zip(('x', 'y', 'z'), p['position']))}}
-                                    for p in (element.get('points') or {}).get('spline') or []]
+            # a waypoint on a roundabout: the intersections of its sectors driven through (see roundabout.py)
+            points = expand_waypoints(data, opponent_start(state), [p['position'] for p in (element.get('points') or {}).get('spline') or []])
+            adapted['waypoints'] = [{'waypoint': {'localPosition': dict(zip(('x', 'y', 'z'), p))}} for p in points]
             result.append(adapted)
     # Also accept old export-JSON inputs used by external scripts and saved fixtures.
     legacy = state_val(race, 'opponents_professional' if professional else 'opponents', {}) or {}
@@ -63,6 +65,13 @@ def opponents(data, race, professional, fallback=True):
     if professional and not result and fallback:
         return opponents(data, race, False)
     return result
+
+
+def opponent_start(state):
+    # the position of the car of an opponent
+    model = state_val(state, 'carModel', None) or {}
+    pos = state_val(model, 'localPosition', {'x': 0, 'y': 0, 'z': 0})
+    return (pos['x'], pos['y'], pos['z'])
 
 
 def opponent_laps(data, race, race_id, professional):
@@ -166,7 +175,7 @@ def check_opponents(data, jp, parts, targets=None, summary=False, errors=True):
             continue
         pos = state_val(model, 'localPosition', {'x': 0, 'y': 0, 'z': 0})
         start = (pos['x'], pos['y'], pos['z'])
-        waypoints = [p['position'] for p in (element.get('points') or {}).get('spline') or []]
+        waypoints = expand_waypoints(data, start, [p['position'] for p in (element.get('points') or {}).get('spline') or []])
         laps = opponent_laps(data, race, race_id, bool(state_val(state, 'difficulty', 0)))
         route = city.check(start, waypoints, laps=laps)
         for issue in route.issues:
