@@ -295,6 +295,9 @@ namespace Api {
                 } else if (focus == "roundabouts") {
                     await NewCity();
                     await Roundabouts();
+                } else if (focus == "prefabs") {
+                    await NewCity();
+                    await Prefabs();
                 } else if (focus == "dependencies") {
                     await NewCity();
                     await Roads();
