@@ -3,7 +3,8 @@
 The game chooses the cars itself: for each slot of a path it places one of the giz_pcar models or nothing, along the
 direction of the path, so the models of the editor are only an example and the rows have all the placements of the type.
 Its spacing restarts on each span of a path, so a row has a vertex at each slot and a spacing that gives each span
-exactly one slot. A race file replaces the main file in that race, so it also has the rows of the whole city.
+exactly one slot. The rows with a single slot (the single parked cars) share one path of directed points instead, so they
+don't use up the paths of the file. A race file replaces the main file in that race, so it also has the rows of the whole city.
 """
 import json
 import math
@@ -14,13 +15,14 @@ from pathlib import Path
 from writers import report
 from writers.pathset_writer import MAX_PATHS
 from race_elements import races, IDENTITY, OWNER
-from route_pathset import write_routes
+from route_pathset import write_routes, PATH_TYPE_DIRECTED_POINTS
 from utils import state_val, state_bool, PARKED_CARS_TYPES
 
 MIN_SPACING = 5  # the game uses 5 m for anything lower
 MAX_SPACING_RAW = 255
 SPAN_MARGIN = 0.99
-SINGLE_SLOT_SPAN = 6
+# the distance of the direction point of a single slot: the game uses only its direction
+DIRECTION_LENGTH = 1
 # the game rolls the cars of a sloped span sideways
 MAX_SLOPE = 5
 MANIFEST = '.km2-parked-car-races.json'
@@ -65,16 +67,14 @@ def get_rows(data):
 
 
 def get_path(row):
-    # the points in MM2 coordinates and the spacing byte of a row: the model of a car lies along the direction of its span
+    # the points in MM2 coordinates and the spacing byte of a row of two slots or more: the model of a car lies along the
+    # direction of its span
     slots = [tuple(p) for p in row['slots']]
     forward = row['forwards'][0]
-    if len(slots) == 1:
-        slots.append(tuple(slots[0][i] + forward[i] * SINGLE_SLOT_SPAN for i in range(3)))
-    else:
-        if sum((slots[1][i] - slots[0][i]) * forward[i] for i in range(3)) < 0:
-            slots.reverse()
-        # the closing vertex gives its span to the last slot
-        slots.append(tuple(2 * slots[-1][i] - slots[-2][i] for i in range(3)))
+    if sum((slots[1][i] - slots[0][i]) * forward[i] for i in range(3)) < 0:
+        slots.reverse()
+    # the closing vertex gives its span to the last slot
+    slots.append(tuple(2 * slots[-1][i] - slots[-2][i] for i in range(3)))
     spans = [math.dist(a, b) for a, b in zip(slots, slots[1:])]
     raw = max(MIN_SPACING * 4, min(MAX_SPACING_RAW, int(min(spans) * SPAN_MARGIN * 4)))
     spacing = raw / 4
@@ -88,17 +88,35 @@ def get_path(row):
     return [(-p[0], p[1], p[2]) for p in slots], raw
 
 
+def get_directed_points(rows):
+    # the single slots in MM2 coordinates, as one path of directed points: for each, the slot and a point ahead of it. The game
+    # places a car at the first point of each pair, along the direction to the second without its height, so the car stays level
+    points = []
+    for row in rows:
+        slot = row['slots'][0]
+        forward = row['forwards'][0]
+        length = math.hypot(forward[0], forward[2])
+        x, z = (forward[0] / length, forward[2] / length) if length > 0 else (0, 1)
+        points += [(-slot[0], slot[1], slot[2]), (-slot[0] - x * DIRECTION_LENGTH, slot[1], slot[2] + z * DIRECTION_LENGTH)]
+    return points
+
+
 def write_rows(filepath, rows):
-    if len(rows) > MAX_PATHS:
-        report.error(os.path.basename(filepath) + ' has ' + str(len(rows)) + ' rows of parked cars, the game can load ' + str(MAX_PATHS)
-                     + ': the last ' + str(len(rows) - MAX_PATHS) + ' are left out')
-        rows = rows[:MAX_PATHS]
+    # the single slots share one path, at the place of the first of them: the last paths are the ones left out
+    singles = [row for row in rows if len(row['slots']) == 1]
+    paths = [row for row in rows if len(row['slots']) > 1 or row is singles[0]]
+    if len(paths) > MAX_PATHS:
+        report.error(os.path.basename(filepath) + ' has ' + str(len(paths)) + ' paths of parked cars, the game can load ' + str(MAX_PATHS)
+                     + ': the last ' + str(len(paths) - MAX_PATHS) + ' are left out')
+        paths = paths[:MAX_PATHS]
     routes = []
-    for i, row in enumerate(rows):
-        points, raw = get_path(row)
-        routes.append(('PATH' + str(i), points, raw))
+    for i, row in enumerate(paths):
+        if len(row['slots']) == 1:
+            routes.append(('PATH' + str(i), get_directed_points(singles), 0, PATH_TYPE_DIRECTED_POINTS))
+        else:
+            routes.append(('PATH' + str(i), *get_path(row)))
     write_routes(filepath, routes)
-    print(str(len(routes)) + ' rows of parked cars exported to ' + os.path.basename(filepath))
+    print(str(len(routes)) + ' paths of parked cars exported to ' + os.path.basename(filepath))
 
 
 def export_parked_cars(data, racesubfolder, cityname):

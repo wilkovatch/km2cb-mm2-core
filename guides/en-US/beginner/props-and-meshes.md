@@ -55,7 +55,7 @@ Set the props type to **Parked cars** in the **Props** tab of a road, or use a *
 
 The cars you see in the editor are only an example: **the game decides** which slots are used, and which cars and colors they get. For a specific car in a specific place, use a normal prop.
 
-A file can hold at most 192 rows, and the export reports an error above this.
+A file can hold at most 192 rows, and the export reports an error above this. All the single parked cars of a file count as one row.
 
 ## Custom props
 

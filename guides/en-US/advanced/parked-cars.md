@@ -32,7 +32,7 @@ Turn on **Assume using MM2Hook** to include the third model in the examples. The
 
 ## Details
 
-- **Slopes:** the game rolls the cars sideways instead of tilting them along the road, while the editor shows them level. The export warns above 5 degrees, so keep parked cars on nearly flat streets.
+- **Slopes:** in a row, the game rolls the cars sideways instead of tilting them along the road, while the editor shows them level. The export warns above 5 degrees, so keep rows of parked cars on nearly flat streets. Single slots, and rows with only one slot, stay level in the game.
 - **Single slots** can't be scaled, pitched or rolled. They keep their height until you move them or use **Project to ground** again.
 
 ## Files
@@ -41,4 +41,4 @@ Parked cars go in `race/<city>/<city>_parkedcar.pathset`.
 
 A prop line that belongs to a race goes in `<city>_parkedcar_<race>.pathset`, together with the rows of the rest of the city, because in that race the game reads that file instead of the main one.
 
-A file holds at most 192 rows, and each single slot uses one. The export reports an error above that and writes the first 192, with the rows of the race first.
+A file holds at most 192 paths. Each row is one path, and all the single slots of the file (with the rows of only one slot) share one. The export reports an error above that and writes the first 192, with the parked cars of the race first.
