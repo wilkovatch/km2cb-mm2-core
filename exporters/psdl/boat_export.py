@@ -71,6 +71,6 @@ def export_boats(data, racesubfolder, cityname):
         if len(routes[pathset]) == 0:
             Path(filepath).unlink(missing_ok=True)
             continue
-        write_routes(filepath, [(model_name or 'PATH' + str(i), points, spacing)
-                                for i, (model_name, points, spacing) in enumerate(routes[pathset])])
-        print(str(len(routes[pathset])) + ' ' + pathset + ' routes exported')
+        written = write_routes(filepath, [(model_name or 'PATH' + str(i), points, spacing)
+                                          for i, (model_name, points, spacing) in enumerate(routes[pathset])], pathset + ' routes')
+        print(str(written) + ' ' + pathset + ' routes exported')

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 CORE = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(CORE/'exporters/psdl'), str(CORE.parents[1]/'python'), str(CORE/'scripts/importCity')]
@@ -87,6 +88,13 @@ class TrainTests(unittest.TestCase):
             export_trains(dict(customElements=[]),folder+'/', 'test')
             self.assertFalse(target.exists())
         self.assertEqual(get_train_lines(data),[[(-p[0],p[1],p[2]) for p in controls]])
+
+    def test_path_limit_is_enforced(self):
+        lines=[dict(type='train',points=dict(spline=[dict(position=[i,-13,z]) for z in (0,10,20)])) for i in range(193)]
+        with tempfile.TemporaryDirectory() as folder, patch('writers.report.error') as error:
+            export_trains(dict(customElements=lines),folder+'/','test')
+            error.assert_called_once()
+            self.assertEqual(len(read_pathset(Path(folder)/'test_train.pathset')),192)
 
     def test_incomplete_and_invalid_routes_warn_and_skip(self):
         for controls in ([],[[0,0,0]],[[0,0,0],[1,0,0]],[[0,0,0],[0,0,0],[1,0,0]],[[0,0,0],[math.inf,0,0],[1,0,0]]):

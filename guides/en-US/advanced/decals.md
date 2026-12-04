@@ -5,6 +5,7 @@
 Each decal is a strip with its texture tiled along it, in square tiles as wide as the strip, with a whole number of tiles in each piece.
 
 - **Pieces and rooms:** a decal is divided into pieces, one per segment, at most 25 m long. The game draws each piece only when the room where it starts is visible. So keep decals on the rooms: the export log warns about points outside of them.
+- **How many:** each piece is a path of the file, and the game loads at most 192 of them in a city. Above that, the export reports an error and leaves out the last pieces, so a few long or bent decals can reach the limit.
 - **Height:** decals are lifted by 1 cm, to stay above the surface.
 - **Names:** the path of a decal is named after its texture, so texture names can have at most 31 characters.
 

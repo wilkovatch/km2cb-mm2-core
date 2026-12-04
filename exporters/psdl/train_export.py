@@ -39,5 +39,5 @@ def export_trains(data, racesubfolder, cityname):
         from pathlib import Path
         Path(racesubfolder + cityname + "_train.pathset").unlink(missing_ok=True)
         return
-    write_routes(racesubfolder + cityname + "_train.pathset", [("PATH" + str(i), points, PATH_SPACING) for i, points in enumerate(lines)])
-    print(str(len(lines)) + " train lines exported")
+    written = write_routes(racesubfolder + cityname + "_train.pathset", [("PATH" + str(i), points, PATH_SPACING) for i, points in enumerate(lines)], "train lines")
+    print(str(written) + " train lines exported")

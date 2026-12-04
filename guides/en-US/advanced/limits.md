@@ -12,7 +12,7 @@
 | Texture index of a room with prop rules | Below 255 | Reorders them, or drops the props and warns |
 | Different INST objects | About 600 | Warns above 597 |
 | PSDL vertices | 65536 | |
-| Paths in a pathset file | 192 | Reports an error, writes the first 192 |
+| Paths in a pathset file (prop lines, parked car rows, decal pieces, trains, boats, bridges) | 192 per file | Reports an error, writes the first 192 |
 | Texture names in decals | 31 characters | |
 | Vertices or polygons of a PKG collision | 65535 | Skips it, warns |
 

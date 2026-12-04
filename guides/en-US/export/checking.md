@@ -32,7 +32,7 @@ A **warning** means the export finished, but something may not work in the game.
 | An opponent turns back at a waypoint, or the next road starts behind it | Route it through another intersection, so that it doesn't make a U-turn or a hairpin turn. See [Races](../beginner/races.md) |
 | On a circuit, the last waypoint before the finish is not on the intersection of the first waypoint | End the lap on the intersection of the first waypoint, with a waypoint before the finish. See [Races](../beginner/races.md) |
 | Parked cars on a slope above 5 degrees | Move them to flatter ground |
-| More than 192 paths | Use fewer prop lines, or parked car rows |
+| More than 192 paths | Use fewer prop lines, parked car rows, decal pieces, trains, boats or bridges in that file |
 | `materials.csv` not found | Import the game assets, which include it |
 | Pillow is missing | Install the requirements of the core |
 

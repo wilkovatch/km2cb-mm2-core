@@ -4,6 +4,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 CORE = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(CORE/'exporters/psdl'), str(CORE.parents[1]/'python')]
@@ -77,6 +78,14 @@ class BoatTests(unittest.TestCase):
             self.assertFalse(Path(race + 'test_ferry.pathset').exists())
             export_boats(dict(customElements=[]), race, 'test')
             self.assertFalse(Path(race + 'test_sailboat.pathset').exists())
+
+    def test_path_limit_is_enforced(self):
+        data = dict(customElements=[boat(str(i), 0, LOOP) for i in range(193)] + [boat('f', 5, LOOP)])
+        with tempfile.TemporaryDirectory() as folder, patch('writers.report.error') as error:
+            export_boats(data, folder + '/', 'test')
+            error.assert_called_once()
+            self.assertEqual(len(read_pathset(folder + '/test_sailboat.pathset')), 192)
+            self.assertEqual(len(read_pathset(folder + '/test_ferry.pathset')), 1)
 
     def test_models_are_unique_enum_entries(self):
         self.assertEqual(len(MODELS), 6)

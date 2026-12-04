@@ -5,6 +5,7 @@ import numpy as np
 
 from scene import Scene
 from .file_io import BinaryFileHelper
+from .pathset_writer import MAX_PATHS
 from . import report
 
 # The decals of the city (city/<city>/decals.pathset, PTH1 like props.pathset), as the game reads them at the city load:
@@ -197,6 +198,12 @@ class DecalWriter:
             if os.path.exists(file_path):
                 os.remove(file_path)
             return
+        if len(paths) > MAX_PATHS:
+            # a decal is one path per segment of its line (and per piece of a long or bent one), so a few decals can
+            # reach the limit
+            report.error("decals.pathset has " + str(len(paths)) + " decal paths, the game can load " + str(MAX_PATHS)
+                         + ": the last " + str(len(paths) - MAX_PATHS) + " are left out (long or bent decals are several paths each)")
+            paths = paths[:MAX_PATHS]
         if not os.path.exists(folder_path):
             os.mkdir(folder_path)
         file = BinaryFileHelper(file_path, 'wb')

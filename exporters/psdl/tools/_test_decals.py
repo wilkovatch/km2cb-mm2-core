@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from types import SimpleNamespace
 import numpy as np
 
@@ -112,6 +113,14 @@ class DecalTests(unittest.TestCase):
                     np.testing.assert_allclose(sorted(p.tolist() for p in points[-2:]), [[-2,3,20],[2,3,20]])
             DecalWriter(Scene([]),target).write()
             self.assertFalse(path.exists())
+
+    def test_path_limit_is_enforced(self):
+        objects = [dict(name='0_DECAL', properties=dict(texture='paired', strip_pairs='1'),
+                        vertices=[[i*5-2,0,0],[i*5+2,0,0],[i*5-2,4,0],[i*5+2,4,0]]) for i in range(193)]
+        with tempfile.TemporaryDirectory() as tmp, patch('writers.report.error') as error:
+            DecalWriter(Scene(objects),str(Path(tmp)/'test.psdl')).write()
+            error.assert_called_once()
+            self.assertEqual(len(read_pathset(Path(tmp)/'test/decals.pathset')), 192)
 
     def test_invalid_pairs_do_not_write(self):
         objects = [dict(name='0_DECAL',properties=dict(texture='bad',strip_pairs='1'),vertices=[[0,0,0]])]
