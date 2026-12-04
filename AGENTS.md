@@ -33,7 +33,7 @@ Read every topic relevant to the task before changing the core or running its wo
 |---|---|
 | API/undo scenarios, fixtures, focused checks or test baselines | [Developer tests](docs/agents/testing.md) and [test commands](tests/README.md) |
 | Any exporter change, native engine limits, crashes or reverse-engineering setup | [Exporter workflow and engine limits](docs/agents/exporting.md) and [The PSDL exporter](docs/exporter.md) (its structure) |
-| Stock asset extraction, DAVE archives, city importing or importer round trips | [Game assets and city importing](docs/agents/assets-and-importing.md) |
+| Stock asset extraction, DAVE archives, or reading stock city files (the city importer was removed) | [Game assets (and the removed city importer)](docs/agents/assets-and-importing.md) |
 | PSDL rooms, BAI lanes or pedestrians, ambient car turns (the traffic paths check), the removed PSDL attribute elements | [PSDL rooms and BAI](docs/agents/psdl-and-bai.md) |
 | Prop placers/rules, banger transforms, INST modifiers, PATHSET lines or parked cars | [Props, INST and parked cars](docs/agents/props-and-parked-cars.md) |
 | Decals, rail decals, texture conventions, LOD textures, HUD/menu maps or labels | [Decals, textures and maps](docs/agents/decals-textures-and-maps.md) |
