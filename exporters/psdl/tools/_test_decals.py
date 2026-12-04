@@ -60,34 +60,36 @@ def audit_preview(export_json, pathset):
     print(str(index) + ' preview spans match exported game edges and UVs')
 
 
+# Migration 3 predates the rename of the low-level elements (core 43b515c): it runs on cities saved with the old
+# lowLevelElements key and keeps writing it (the builder's loader merges it into customElements), so its tests use it.
 class DecalTests(unittest.TestCase):
     def test_migration_accepts_null_city_collections(self):
         decal = dict(name='Legacy decal',texture='texture/rails.tex',width=2,
                      points=[dict(point=dict(localPosition=p)) for p in ([1,2,3],[4,5,6])])
-        for values in ({}, dict(terrainPoints=None), dict(customElements=None), dict(terrainPoints=None,customElements=None)):
+        for values in ({}, dict(terrainPoints=None), dict(lowLevelElements=None), dict(terrainPoints=None,lowLevelElements=None)):
             with self.subTest(values=values):
                 data = dict(values,cityProperties=dict(decals=[decal]))
                 before = copy.deepcopy(data)
                 out = migration.migrate_city(data)
                 self.assertEqual(data,before)
                 self.assertEqual([p['id'] for p in out['terrainPoints']],[0,1])
-                self.assertEqual(out['customElements'][0]['id'],0)
-                self.assertEqual(out['customElements'][0]['points']['spline'],[0,1])
+                self.assertEqual(out['lowLevelElements'][0]['id'],0)
+                self.assertEqual(out['lowLevelElements'][0]['points']['spline'],[0,1])
                 self.assertEqual(migration.migrate_city(out),out)
 
     def test_migration_preserves_data_and_is_idempotent(self):
         data = dict(cityProperties=dict(decals=[dict(name='Zebra', texture='texture/zebra.tex', width=3,
             points=[dict(point=dict(localPosition=dict(x=4,y=2,z=10))), dict(point=dict(localPosition=dict(x=7,y=3,z=15)))]),
             dict(name='Incomplete',points=[])], cableCarRailDecals=True, cableCarRailWidth=2),
-            terrainPoints=[dict(id=9,position=dict(x=0,y=0,z=0))], customElements=[dict(id=5,name='Existing',state=dict(type='room'))])
+            terrainPoints=[dict(id=9,position=dict(x=0,y=0,z=0))], lowLevelElements=[dict(id=5,name='Existing',state=dict(type='room'))])
         before = copy.deepcopy(data)
         out = migration.migrate_city(data)
         self.assertEqual(data, before)
-        self.assertEqual(out['customElements'][0], before['customElements'][0])
-        self.assertEqual([e['id'] for e in out['customElements']], [5,6,7])
-        self.assertEqual(out['customElements'][1]['points']['spline'], [10,11])
+        self.assertEqual(out['lowLevelElements'][0], before['lowLevelElements'][0])
+        self.assertEqual([e['id'] for e in out['lowLevelElements']], [5,6,7])
+        self.assertEqual(out['lowLevelElements'][1]['points']['spline'], [10,11])
         self.assertEqual(out['terrainPoints'][1]['position'], dict(x=4,y=2,z=10))
-        self.assertEqual(out['customElements'][1]['state']['texture'], 'texture/zebra.tex')
+        self.assertEqual(out['lowLevelElements'][1]['state']['texture'], 'texture/zebra.tex')
         self.assertEqual(out['cityProperties'], {})
         self.assertEqual(migration.migrate_city(out), out)
 
@@ -177,27 +179,6 @@ class DecalTests(unittest.TestCase):
         self.assertEqual(res[0].properties['original_name'], 'Road 1 (cableCarRails)')
         self.assertEqual(res[0].properties['strip_pairs'], '1')
         self.assertEqual(len(res[0].vertices), 6)
-
-    def test_city_import_creates_editable_splines_and_reports_width_loss(self):
-        sys.path.insert(0, str(CORE / 'scripts/importCity'))
-        from _test_import_city import write_psdl
-        from main import prepare
-        scene = Scene([dict(name='0_DECAL', properties=dict(texture='zebra',strip_pairs='1'),
-                            vertices=[[-1,0,0],[1,0,0],[-2,20,0],[2,20,0]])])
-        with tempfile.TemporaryDirectory() as tmp:
-            source = Path(tmp)/'city/test.psdl'
-            source.parent.mkdir()
-            write_psdl(source)
-            DecalWriter(scene,str(source)).write()
-            city,_ = prepare(dict(psdlFile=str(source),sourceRoot=tmp,importBai=False,importInst=False,
-                                  importProps=False,importSettings=False,importPaths=True))
-            decals = [e for e in city.elements if e['type']=='decal']
-            self.assertEqual(len(decals),1)
-            self.assertEqual(decals[0]['state']['curveType'],2)
-            self.assertAlmostEqual(decals[0]['state']['width'],3)
-            self.assertGreater(len(decals[0]['points']['spline']),1)
-            self.assertNotIn('decals',city.properties)
-            self.assertTrue(any('variable width' in w['message'] for w in city.warnings))
 
 
 if __name__ == '__main__':

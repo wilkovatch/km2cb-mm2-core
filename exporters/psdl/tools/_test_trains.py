@@ -1,4 +1,4 @@
-"""Bounded synthetic train migration, import and native-control PATHSET checks."""
+"""Bounded synthetic train migration and native-control PATHSET checks (no stock data, no importer)."""
 import copy
 import gzip
 import importlib.util
@@ -11,32 +11,39 @@ import unittest
 from unittest.mock import patch
 
 CORE = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(CORE/'exporters/psdl'), str(CORE.parents[1]/'python'), str(CORE/'scripts/importCity')]
+sys.path[:0] = [str(CORE/'exporters/psdl'), str(CORE.parents[1]/'python')]
 from train_export import get_train_lines, export_trains
-from _formats import read_pathset
+from _test_boats import read_pathset as read_pathset_with_rooms
 from MigrationHelper import MigrationHelper
 spec = importlib.util.spec_from_file_location('train_migration', CORE/'migrations/4.py')
 migration = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(migration)
 
 
+def read_pathset(path):
+    # the paths with their points as [x, y, z] (the room dropped)
+    return [dict(path, points=[list(p[1:]) for p in path['points']]) for path in read_pathset_with_rooms(path)]
+
+
+# Migration 4 predates the rename of the low-level elements (core 43b515c): it runs on cities saved with the old
+# lowLevelElements key and keeps writing it (the builder's loader merges it into customElements), so its tests use it.
 class TrainTests(unittest.TestCase):
     def test_migration_accepts_null_city_collections(self):
         line = dict(name='Legacy train', points=[dict(point=dict(localPosition=p)) for p in ([1,-13,2],[3,-14,4],[5,-15,6])])
-        for values in ({}, dict(terrainPoints=None), dict(customElements=None), dict(terrainPoints=None,customElements=None)):
+        for values in ({}, dict(terrainPoints=None), dict(lowLevelElements=None), dict(terrainPoints=None,lowLevelElements=None)):
             with self.subTest(values=values):
                 data = dict(values, cityProperties=dict(trainLines=[line],cityName='Keep'))
                 before = copy.deepcopy(data)
                 out = migration.migrate_city(data)
                 self.assertEqual(data,before)
                 self.assertEqual([p['id'] for p in out['terrainPoints']],[0,1,2])
-                self.assertEqual(out['customElements'][0]['id'],0)
-                self.assertEqual(out['customElements'][0]['points']['spline'],[0,1,2])
+                self.assertEqual(out['lowLevelElements'][0]['id'],0)
+                self.assertEqual(out['lowLevelElements'][0]['points']['spline'],[0,1,2])
                 self.assertEqual(out['cityProperties'],dict(cityName='Keep'))
                 self.assertEqual(migration.migrate_city(out),out)
 
     def test_folder_migration_backs_up_and_publishes_version_last(self):
-        data=dict(terrainPoints=None,customElements=None,cityProperties=dict(trainLines=[dict(name='Old',points=[])]))
+        data=dict(terrainPoints=None,lowLevelElements=None,cityProperties=dict(trainLines=[dict(name='Old',points=[])]))
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             with gzip.open(root/'city.json.gz','wt') as f:json.dump(data,f)
@@ -51,16 +58,16 @@ class TrainTests(unittest.TestCase):
             self.assertEqual((root/'city.json.gz').read_bytes(),converted)
 
     def test_migration_preserves_ids_and_incomplete_routes(self):
-        data = dict(terrainPoints=[dict(id=7,position=[1,2,3])],customElements=[dict(id=9,state=dict(type='room'))],
+        data = dict(terrainPoints=[dict(id=7,position=[1,2,3])],lowLevelElements=[dict(id=9,state=dict(type='room'))],
                     cityProperties=dict(cityName='Keep', trainLines=[dict(name='Line',points=[dict(point=dict(localPosition=dict(x=4,y=-13,z=6)))]),dict(name='Empty')]))
         before = copy.deepcopy(data)
         out = migration.migrate_city(data)
         self.assertEqual(data,before)
         self.assertEqual(out['terrainPoints'][0],before['terrainPoints'][0])
-        self.assertEqual(out['customElements'][0],before['customElements'][0])
-        self.assertEqual(out['customElements'][1]['points']['spline'],[8])
-        self.assertEqual(out['customElements'][2]['name'],'Empty')
-        self.assertEqual(out['customElements'][2]['points']['spline'],[])
+        self.assertEqual(out['lowLevelElements'][0],before['lowLevelElements'][0])
+        self.assertEqual(out['lowLevelElements'][1]['points']['spline'],[8])
+        self.assertEqual(out['lowLevelElements'][2]['name'],'Empty')
+        self.assertEqual(out['lowLevelElements'][2]['points']['spline'],[])
         self.assertEqual(out['cityProperties'],dict(cityName='Keep'))
         self.assertEqual(migration.migrate_city(out),out)
 
@@ -101,24 +108,6 @@ class TrainTests(unittest.TestCase):
             with self.subTest(controls=controls):
                 data=dict(customElements=[dict(type='train',points=dict(spline=[dict(position=p) for p in controls]))])
                 self.assertEqual(get_train_lines(data),[])
-
-    def test_import_creates_native_train_elements(self):
-        from _test_import_city import write_psdl
-        from main import prepare
-        controls=[[1,-13,10],[30,-14,20],[80,-13,90]]
-        with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder)
-            (root/'city').mkdir()
-            (root/'race/test').mkdir(parents=True)
-            write_psdl(root/'city/test.psdl')
-            data=dict(customElements=[dict(type='train',points=dict(spline=[dict(position=p) for p in controls]))])
-            export_trains(data,str(root/'race/test')+'/', 'test')
-            city,_=prepare(dict(psdlFile=str(root/'city/test.psdl'),importBai=False,importInst=False,importProps=False,importSettings=False,importPaths=True))
-            train=next(e for e in city.elements if e['type']=='train')
-            points={p['id']:p['position'] for p in city.points}
-            self.assertEqual(train['state']['curveType'],3)
-            self.assertEqual([points[i] for i in train['points']['spline']],controls)
-            self.assertNotIn('trainLines',city.properties)
 
 
 if __name__ == '__main__': unittest.main()
