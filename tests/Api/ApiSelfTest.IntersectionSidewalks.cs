@@ -190,6 +190,13 @@ namespace Api {
 
             //a load with the panel open (the reload of the menu, which unlike the API doesn't close it): the panel must not
             //list the sidewalks of the deleted intersection, whose roads are freed while loading
+            //the load gives every element a new id (see the Scripting API page of the wiki): the elements the next sections
+            //use are found again by kind and name afterwards
+            var kept = new List<(string kind, string name)>();
+            foreach (var keptId in new[] { roadA, roadB, roadC, roadD, this.intersection, patch, line, mesh }) {
+                var e = keptId > 0 ? await Call("elements.get", new { @ref = keptId }) : null;
+                kept.Add(e == null ? (null, null) : (e["kind"].Value<string>(), e["data"]["name"].Value<string>()));
+            }
             await Call("city.save");
             builder.SelectObject(intersection.geo, true, null);
             await Frames(2);
@@ -199,6 +206,14 @@ namespace Api {
             M.ProcessUpdate();
             History.UndoManager.Clear();
             Check("a load with the intersection panel open (" + loaded.message + ")", loaded.success && !panel.ActiveSelf());
+            var found = new int[kept.Count];
+            for (int i = 0; i < kept.Count; i++) {
+                if (kept[i].kind == null) continue;
+                var list = (JArray)await Call("elements.list", new { kind = kept[i].kind, name = kept[i].name });
+                found[i] = list.Count == 1 ? list[0]["id"].Value<int>() : -1;
+            }
+            Check("the elements are found again by name after the load", found.All(f => f != -1));
+            (roadA, roadB, roadC, roadD, this.intersection, patch, line, mesh) = (found[0], found[1], found[2], found[3], found[4], found[5], found[6], found[7]);
         }
     }
 }

@@ -350,6 +350,30 @@ namespace Api {
                 Check(element.TypeName + " clears placement even after the click modifier changes", placer.placementMode == ElementPlacer.CustomElementPlacer.PlacementMode.None && !element.IsActive());
                 await Frames(2);
             }
+            //the points added next to the selected point of the perimeter (which the new point becomes)
+            var shape = (CustomElement)History.UndoManager.GetAliveElement(polygon);
+            builder.SelectObject(shape, true, null);
+            var insertAfter = (int)typeof(EditorPanels.CustomElementEditorPanel).GetField("insertAfterMode", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(panel);
+            Check("a prop polygon offers adding points after and before the selected one", insertAfter > 0);
+            List<TerrainPoint> Perimeter() => ((global::CustomElements.PointList)shape.points.Get("perimeter")).items.ConvertAll(n => ((global::CustomElements.PointLeaf)n).point);
+            static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+            var first = Perimeter()[0];
+            var perimeterCount = Perimeter().Count;
+            foreach (var after in new[] { true, false }) {
+                panel.SetPointPlacementMode(after ? insertAfter : insertAfter + 1);
+                builder.gizmo.ClearTargets();
+                builder.gizmo.AddTarget(first.GetObject());
+                var position = first.GetPoint() + (after ? new Vector3(3, 0, -3) : new Vector3(-3, 0, 3));
+                History.UndoManager.Record("add next to the selected point", () => placer.PlaceAt(new GameEngine.Raycast.RaycastHit { point = position }));
+                await Frames(2);
+                var points = Perimeter();
+                var index = after ? points.IndexOf(first) + 1 : points.IndexOf(first) - 1;
+                Check("a prop polygon point is added " + (after ? "after" : "before") + " the selected one, which it becomes", points.Count == ++perimeterCount
+                    && index >= 0 && index < points.Count && Flat(points[index].GetPoint(), position) < 0.1f && builder.gizmo.mainTargetRoot == points[index].GetObject());
+            }
+            builder.CloseAllPanels();
+            await Frames(2);
+
             var owner = (CustomElement)History.UndoManager.GetAliveElement(line);
             builder.SelectObject(owner, true, null);
             Check("a prop line has no child panel for its props", panel.OpenPropContainer("main") == null && panel.ActiveSelf());

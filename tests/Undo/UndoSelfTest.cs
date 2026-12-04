@@ -992,7 +992,7 @@ namespace History {
         }
 
         void InvokeBuilder(string method) {
-            typeof(CityBuilderMenuBar).GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(builder, null);
+            typeof(CityBuilderMenuBar).GetMethod(method, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(builder, null);
         }
 
         int AliveRoads() {
@@ -1746,22 +1746,7 @@ namespace History {
             GO.SetPosition(cam, new Vector3(0, 250, -250));
             GO.LookAt(cam, Vector3.Zero);
             await Frames(6);
-
-            async Task<Vector3?> Click(Vector3 point) {
-                GameEngine.Input.WarpMouse(GetViewport(), cam.UnprojectPosition(GameEngine.Vector3.DecodePosition(point)));
-                await Frames(3);
-                var mouse = GameEngine.Input.MousePosition(GetViewport());
-                var ray = GameEngine.Raycast.GetRayFromScreen(cam, mouse);
-                var onGround = GameEngine.Raycast.DoRaycast(builder.helper, ray.origin, ray.direction, out var hit, 100000f, 1 << 3);
-                InputEventMouseButton Event(bool pressed) => new InputEventMouseButton {
-                    ButtonIndex = MouseButton.Left, Pressed = pressed, Position = mouse, GlobalPosition = mouse
-                };
-                Input.ParseInputEvent(Event(true));
-                await Frames(2);
-                Input.ParseInputEvent(Event(false));
-                await Frames(6);
-                return onGround ? hit.point : null;
-            }
+            Task<Vector3?> Click(Vector3 point) => ClickOnGround(cam, point);
 
             for (int i = 0; i < 2; i++) {
                 var label = "placement: road " + (i + 1);
@@ -1829,6 +1814,163 @@ namespace History {
             Check("placement: closing the editor of an empty road leaves no road", ContainerRoads() == drawn);
         }
 
+        //a click at the point (seen from the camera), returns where the ray hits the ground
+        async Task<Vector3?> ClickOnGround(Camera3D cam, Vector3 point) {
+            GameEngine.Input.WarpMouse(GetViewport(), cam.UnprojectPosition(GameEngine.Vector3.DecodePosition(point)));
+            await Frames(3);
+            var mouse = GameEngine.Input.MousePosition(GetViewport());
+            var ray = GameEngine.Raycast.GetRayFromScreen(cam, mouse);
+            var onGround = GameEngine.Raycast.DoRaycast(builder.helper, ray.origin, ray.direction, out var hit, 100000f, 1 << 3);
+            InputEventMouseButton Event(bool pressed) => new InputEventMouseButton {
+                ButtonIndex = MouseButton.Left, Pressed = pressed, Position = mouse, GlobalPosition = mouse
+            };
+            Input.ParseInputEvent(Event(true));
+            await Frames(2);
+            Input.ParseInputEvent(Event(false));
+            await Frames(6);
+            return onGround ? hit.point : null;
+        }
+
+        //the "add after/before selected" modes of the ordered lists of points: a click on a point selects it, the next clicks
+        //add a chain of points next to it in order (each new point is the selected one)
+        async Task SelectedInsertionTests() {
+            var cam = GetViewport().GetCamera3D();
+            //each element around its own center, seen as the roads of FirstRoadPlacementTests (long rays from other camera
+            //angles can miss the ground of the fixture)
+            var center = Vector3.Zero;
+            async Task Look(Vector3 newCenter) {
+                center = newCenter;
+                GO.SetPosition(cam, center + new Vector3(0, 250, -250));
+                GO.LookAt(cam, center);
+                await Frames(6);
+            }
+            Vector3 O(float x, float z) => center + new Vector3(x, 0, z);
+            Task<Vector3?> Click(Vector3 point) => ClickOnGround(cam, point);
+            static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+            //the order of the points as the indices of the expected positions (-1 for any other one)
+            static string Order(List<Vector3> points, Vector3?[] expected) {
+                var res = new List<string>();
+                foreach (var p in points) res.Add(System.Array.FindIndex(expected, e => e.HasValue && Flat(p, e.Value) < 1.0f).ToString());
+                return string.Join(" ", res);
+            }
+
+            //roads: two clicks after (before) the selected point
+            await Look(new Vector3(0, 0, -400));
+            UndoManager.Record("create road", () => InvokeBuilder("CreateRoad"));
+            await Frames(6);
+            var road = ((ElementPlacer.RoadPlacer)builder.terrainClick.modifier).GetRoad(false);
+            var roadPanel = Panel<EditorPanels.RoadEditorPanel>("roadEditorPanel");
+            var roadEnds = new[] { O(-70, 0), O(70, 0) };
+            foreach (var end in roadEnds) await Click(end);
+            if (road == null || road.points.Count != 2) {
+                Log("  selected insertion: road " + (road == null ? "missing" : road.points.Count + " points"));
+                Check("selected insertion: the road is drawn", false);
+                return;
+            }
+            roadPanel.SetPointPlacementMode((int)ElementPlacer.RoadPlacer.PlacementMode.Insert);
+            builder.gizmo.ClearTargets();
+            await Frames(3);
+            await Click(GO.GetPosition(road.points[0]));
+            var r1 = await Click(O(-30, 60));
+            //off the axes of the gizmo on the new point
+            var r2 = await Click(O(10, 30));
+            List<Vector3> RoadPoints() => road.points.ConvertAll(GO.GetPosition);
+            var roadOrder = Order(RoadPoints(), new Vector3?[] { roadEnds[0], r1, r2, roadEnds[1] });
+            Log("  selected insertion: road after " + roadOrder);
+            Check("selected insertion: the road points are added after the selected one in order", roadOrder == "0 1 2 3");
+            roadPanel.SetPointPlacementMode((int)ElementPlacer.RoadPlacer.PlacementMode.InsertBefore);
+            builder.gizmo.ClearTargets();
+            await Frames(3);
+            await Click(GO.GetPosition(road.points[^1]));
+            var r3 = await Click(O(30, -60));
+            var r4 = await Click(O(-10, -30));
+            roadOrder = Order(RoadPoints(), new Vector3?[] { roadEnds[0], r1, r2, r4, r3, roadEnds[1] });
+            Log("  selected insertion: road before " + roadOrder);
+            Check("selected insertion: the road points are added before the selected one in order", roadOrder == "0 1 2 3 4 5");
+            InvokeBuilder("DeselectAndCloseCurrentPanel");
+            await Frames(6);
+
+            //terrain patch: a square, then points after one corner and before another one
+            await Look(new Vector3(0, 0, -800));
+            UndoManager.Record("create patch", () => InvokeBuilder("CreateTerrain"));
+            await Frames(6);
+            var terrainPlacer = (ElementPlacer.TerrainPlacer)builder.terrainClick.modifier;
+            var patchPanel = Panel<EditorPanels.TerrainPatchEditorPanel>("terrainPatchEditorPanel");
+            var corners = new[] { O(-50, -40), O(50, -40), O(50, 40), O(-50, 40) };
+            foreach (var corner in corners) await Click(corner);
+            var patch = terrainPlacer.GetPatch(false);
+            List<Vector3> PatchPoints() => patch.GetPerimeterPointsComponents().ConvertAll(p => p.GetPoint());
+            if (patch == null || patch.GetPerimeterPointCount() != 4) {
+                Log("  selected insertion: patch " + (patch == null ? "missing" : patch.GetPerimeterPointCount() + " points"));
+                Check("selected insertion: the patch is drawn", false);
+                return;
+            }
+            patchPanel.SetPointPlacementMode((int)ElementPlacer.TerrainPlacer.PlacementMode.AddAfterSelected);
+            await Frames(3);
+            await Click(O(75, 0));
+            Check("selected insertion: no patch point is added without a selected point", patch.GetPerimeterPointCount() == 4);
+            await Click(corners[1]);
+            Check("selected insertion: a click on a patch point selects it", patch.GetPerimeterPointCount() == 4
+                && terrainPlacer.insertion.Point == patch.GetPerimeterPointsComponents()[1]);
+            var p1 = await Click(O(75, -15));
+            var p2 = await Click(O(75, 15));
+            var patchOrder = Order(PatchPoints(), new Vector3?[] { corners[0], corners[1], p1, p2, corners[2], corners[3] });
+            Log("  selected insertion: patch after " + patchOrder);
+            Check("selected insertion: the patch points are added after the selected one in order", patchOrder == "0 1 2 3 4 5");
+            Check("selected insertion: the last patch point added is the selected one", terrainPlacer.insertion.Point?.GetPoint() is Vector3 sp && p2.HasValue && Flat(sp, p2.Value) < 1.0f);
+            InvokeBuilder("Undo");
+            await Frames(6);
+            patch = terrainPlacer.GetPatch(false) ?? patch;
+            Check("selected insertion: undo removes the last patch point added", patch.GetPerimeterPointCount() == 5);
+            patchPanel.SetPointPlacementMode((int)ElementPlacer.TerrainPlacer.PlacementMode.AddBeforeSelected);
+            await Frames(3);
+            await Click(corners[0]);
+            var p3 = await Click(O(-75, 0));
+            patchOrder = Order(PatchPoints(), new Vector3?[] { p3, corners[0], corners[1], p1, corners[2], corners[3] });
+            Log("  selected insertion: patch before " + patchOrder);
+            Check("selected insertion: the patch point is added before the selected one", patchOrder == "0 1 2 3 4 5");
+            InvokeBuilder("DeselectAndCloseCurrentPanel");
+            await Frames(6);
+
+            //building line and polygonal building: one point after and one before the first point
+            foreach (var polygonal in new[] { false, true }) {
+                if (polygonal && !Operations.PolygonalBuildings.IsAvailable()) continue;
+                var what = polygonal ? "polygonal building" : "building line";
+                await Look(new Vector3(400, 0, polygonal ? -800 : -400));
+                UndoManager.Record("create " + what, () => InvokeBuilder(polygonal ? "CreatePolygonalBuilding" : "CreateBuildingLine"));
+                await Frames(6);
+                var start = new[] { O(-50, -30), O(50, -30), O(50, 30) };
+                foreach (var point in start) await Click(point);
+                var modifier = builder.terrainClick.modifier;
+                List<TerrainPoint> Points() => modifier is ElementPlacer.PolygonalBuildingPlacer pb ? pb.GetBuilding(false)?.GetPointsComponents()
+                    : ((ElementPlacer.BuildingPlacer)modifier).GetLine(false)?.GetPointsComponents();
+                if (Points()?.Count != 3) {
+                    Log("  selected insertion: " + what + " " + (Points()?.Count ?? -1) + " points");
+                    Check("selected insertion: the " + what + " is drawn", false);
+                    continue;
+                }
+                void SetMode(bool after) {
+                    var mode = polygonal ? (int)(after ? ElementPlacer.PolygonalBuildingPlacer.PlacementMode.AddAfterSelected : ElementPlacer.PolygonalBuildingPlacer.PlacementMode.AddBeforeSelected)
+                        : (int)(after ? ElementPlacer.BuildingPlacer.PlacementMode.AddAfterSelected : ElementPlacer.BuildingPlacer.PlacementMode.AddBeforeSelected);
+                    if (polygonal) Panel<EditorPanels.Buildings.PolygonalBuildingEditorPanel>("polygonalBuildingEditorPanel").SetPointPlacementMode(mode);
+                    else Panel<EditorPanels.Buildings.LineEditorPanel>("buildingLineEditorPanel").SetPointPlacementMode(mode);
+                }
+                SetMode(true);
+                await Frames(3);
+                await Click(start[0]);
+                var b1 = await Click(O(0, -60));
+                SetMode(false);
+                await Frames(3);
+                await Click(start[0]);
+                var b2 = await Click(O(-75, 0));
+                var order = Order(Points().ConvertAll(p => p.GetPoint()), new Vector3?[] { b2, start[0], b1, start[1], start[2] });
+                Log("  selected insertion: " + what + " " + order);
+                Check("selected insertion: the " + what + " points are added after and before the selected one", order == "0 1 2 3 4");
+                InvokeBuilder("DeselectAndCloseCurrentPanel");
+                await Frames(6);
+            }
+        }
+
         //the roads in the road container (also the deleted ones, until they are freed), with their point counts
         string ContainerRoads() {
             var names = new List<string>();
@@ -1841,7 +1983,10 @@ namespace History {
         async Task RunSplit() {
             try {
                 await LoadNewCity(2048); //room for roads much longer than the size of their intersections (the default road type is 40 m wide)
-                if (placementOnly) await FirstRoadPlacementTests();
+                if (placementOnly) {
+                    await FirstRoadPlacementTests();
+                    await SelectedInsertionTests();
+                }
                 else {
                     await SplitTests();
                     await SplitLinesScreenshot();

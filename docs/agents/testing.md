@@ -38,6 +38,7 @@ Writes `undo_selftest.log` and restores `LastCity`.
 |---|---|---|
 | `new` (default) | creates one | 198 passing checks, 0 failures. The default fixture is now 2048 m, as in split mode: a 512 m fixture put the bumpy-terrain edit outside the heightmap and caused cascading history failures |
 | `split` | creates one | 0 failures, ~50 s. **Must run windowed.** `SplitModeTest` is flaky on window geometry, so rerun once before blaming a change |
+| `placement` | creates one | road point selection and insertion, and the add after/before selected modes of roads, terrain patches, building lines and polygonal buildings (a chain of clicks), 31 OK, 0 failures, ~16 s (2026-12-04). **Must run windowed.** Clicks stay in the camera geometry of `FirstRoadPlacementTests` (250 m up and back, within about 80 m of the center): Godot's long mouse rays miss the fixture's ground from some other angles |
 | `drag` | creates one | numeric field middle-drag, 0 failures, ~15 s |
 | `dropdown` | creates one | dropdown keys/wheel, 0 failures, ~10 s |
 | `height` | creates one | placement height (Shift + mouse movement), hidden terrain placement and snapping toggle, 30 OK, 0 failures, ~20 s. **Must run windowed.** |
