@@ -771,8 +771,8 @@ namespace History {
                         stroke++;
                         //a brush stroke over several frames through the terrain modifier, like TerrainClick does
                         TerrainModifier.TerrainModifier modifier = (stroke % 2 == 1)
-                            ? new TerrainModifier.RaiseFlat(builder.helper, 6, 30, false)
-                            : new TerrainModifier.Level(builder.helper, 6, 1, false, true, 3);
+                            ? new TerrainModifier.Brush(builder.helper, new Operations.TerrainBrush.Settings { tool = Operations.TerrainBrush.Tool.Raise, size = 6, strength = 1 }, false)
+                            : new TerrainModifier.Brush(builder.helper, new Operations.TerrainBrush.Settings { tool = Operations.TerrainBrush.Tool.Flatten, size = 6, strength = 1 }, false) { flattenHeight = 3 };
                         var hitPoint = GeometryHelper.ProjectPoint(GO.GetPosition(intersection.point) + new Vector3(2.3f, 0, 1.7f));
                         Godot.Input.ActionPress(GameEngine.Input.KeyCommand.Select.ToString());
                         for (int f = 0; f < 20; f++) {
