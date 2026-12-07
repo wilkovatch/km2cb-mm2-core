@@ -46,7 +46,7 @@ JSON only ──► prop rules, trains, boats, bridges, parked cars, CINFO/AIMAP
 | `traffic/ambient.py` | The rules of the game for the ambient cars at an intersection (next road and lane, curve, left-hand traffic), on the BAI roads as written (`Route` of the BAI writer); used by `checks/trafficPaths`, see `docs/agents/psdl-and-bai.md` |
 | `traffic/opponents.py` | The route of the race opponents as the game drives it, on the BAI network (for `checks/validateOpponents` and the warnings of the AIMAP export, see `docs/agents/races-and-state.md`) |
 | `traffic/rooms.py` | `RoomFinder`: the room of a position as the game finds it (for the opponents and the roads and intersections without geometry) |
-| `writers/` | The writers of the game files: `psdl_writer`, `cpvs_writer`, `inst_writer`, `bai_writer`, `pathset_writer`, `decal_writer`, `pkg_writer`, `tex_writer`, with `file_io` (binary output) and `report` (warnings and errors) |
+| `writers/` | The writers of the game files: `psdl_writer`, `cpvs_writer`, `inst_writer`, `bai_writer`, `pathset_writer`, `decal_writer`, `pkg_writer`, `tex_writer`, with `psdl_collision` (the collision density estimate), `file_io` (binary output) and `report` (warnings and errors) |
 | `cinfo_aimap_export.py`, `race_elements.py`, `hudmap_export.py`, `prop_rules_export.py`, `train_export.py`, `boat_export.py`, `bridge_export.py`, `parked_car_export.py`, `route_pathset.py` | The files written from the JSON |
 | `generated_export.py`, `generated/` | The generated files (road low LOD textures, bridge models), written in the export folder before the other files, their paths set in the data; `generated/` is shared with the editor's generators (`generators/` of the core), `.km2-generated.json` lists what the exports wrote |
 | `custom_element_conversion.py` | The helpers of the converters of the core (`Converter`, `Output`, `run`) |
@@ -155,13 +155,14 @@ The exporter reports the problems with `Files/python/ExportReport.py` of the pro
 
 - Every `Warning:` is a warning of the report, with the element when its name is known (`original_name` of the parts, without the `[rail]`-like suffix: `report.element_name`).
 - `JsonProcessor.guarded_element` exports each road, intersection, terrain patch, building line, polygonal building, mesh instance and prop placer on its own: one that fails is reported and left out, with what it had added (its parts and its BAI records).
+- The PSDL writer warns about a room where a car would gather more collision polygons than the game holds (`check_collision_density`, the estimate of `writers/psdl_collision.py`, see the engine limits in the agent notes).
 - The PSDL writer writes a room that fails (e.g. a perimeter error) empty, so that the other rooms keep their index, and goes on.
 - Each file is written even if one before it failed (`report.guarded`), and the export fails at the end if there were errors.
 
 ## Checks
 
 - `tools/bai_pedestrian_walk.py`: the pedestrians walking each sidewalk of a BAI after the game's rules (approximate), listing the ones that circle or stray from the path.
-- `tools/psdl_check.py` (perimeter spikes and slits, prop-room texture indices), `tools/bai_check.py` (`--lint`: the conventions of the stock files; `--derive`: the values computed again from the splines), `tools/decal_check.py`, `tools/cpvs_check.py` (the layout against the PSDL, self and neighbours visible; `--compare`; `--stock`: the generator on a stock PSDL against its CPVS): check the game files.
+- `tools/psdl_check.py` (perimeter spikes and slits, prop-room texture indices, collision density with `writers/psdl_collision.py`), `tools/bai_check.py` (`--lint`: the conventions of the stock files; `--derive`: the values computed again from the splines), `tools/decal_check.py`, `tools/cpvs_check.py` (the layout against the PSDL, self and neighbours visible; `--compare`; `--stock`: the generator on a stock PSDL against its CPVS): check the game files.
 - `tools/_test_*.py`: short synthetic checks of the writers and of the files written from the JSON (`python <file>` with the program's Python).
 - The fast loop and the equivalence checks are in the agent notes ([Exporter workflow and engine limits](agents/exporting.md)).
 

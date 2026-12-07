@@ -42,7 +42,7 @@ The folder `exporters/psdl/tools` of the core has some tools for exported files,
 
 | Tool | What it checks |
 |---|---|
-| `psdl_check.py --verbose <file.psdl>` | Room edges that lead to no room, and the texture indices of rooms with prop rules |
+| `psdl_check.py --verbose <file.psdl>` | Room edges that lead to no room, the texture indices of rooms with prop rules, and rooms with too many collision polygons |
 | `bai_check.py --lint <file.bai>` | The traffic file, including the roads per intersection |
 | `decal_check.py <decals.pathset>` | The faces, tiles and names of the decals |
 

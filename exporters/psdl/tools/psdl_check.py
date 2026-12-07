@@ -15,13 +15,20 @@
 # word of a texture reference with subtype > 0) and quits with "Invalid command", or crashes with MM2Hook (whose
 # handler of that error calls a wrong address, mm2.log: exception at EIP=0045da58 after "Placing props along road
 # segments"). The stock files have none.
+# And it checks the density of the rooms for the collisions: a car must not gather more polygons than the game holds
+# (writers/psdl_collision.py; mm2.log: "CollidePolyToLevel - buffer overflow", then "Fatal Error: Invalid cmd"). The
+# stock rooms stay below 125 of the 200 allowed.
 # Exits with 1 if something is wrong.
 # --verbose: lists each problem.
 
+import os
 import struct
 import sys
 
 import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+from writers import psdl_collision  # noqa: E402
 
 SPIKE_MIN_LENGTH = 0.03  # m, the epsilon of the PSDL writer
 SPIKE_WIDTH = 0.1  # m, the spike_width of the PSDL writer
@@ -204,6 +211,14 @@ def lint(vertices, rooms, attributes, path_rooms, verbose):
             mid = (flat[v0] + flat[v1]) / 2
             if inside(poly, mid + SIDE_OFFSET * normal) and inside(poly, mid - SIDE_OFFSET * normal):
                 problem(name + ': slit out of the city from ' + pos(v0) + ' to ' + pos(v1))
+    for i, room in enumerate(rooms):
+        ids = distinct_vertices(room)
+        if not ids or any(v >= len(vertices) for v in ids):
+            continue
+        n, centre = psdl_collision.max_gathered(attributes[i], flat, (flat[ids].min(0), flat[ids].max(0)))
+        if n > psdl_collision.WARNING_POLYGONS:
+            problem('room %d: too dense for the collisions (about %d polygons around a car at (%.2f, %.2f))'
+                    % (i + 1, n, centre[0], centre[1]))
     for room in sorted(path_rooms):
         if room < 1 or room > len(rooms):
             problem('prop path: room ' + str(room) + ' out of range')

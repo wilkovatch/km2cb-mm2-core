@@ -5,6 +5,7 @@ import sys
 from scene import Scene, Mesh, is_surface
 from .file_io import BinaryFileHelper
 from . import report
+from . import psdl_collision
 from collections import namedtuple, Counter
 
 
@@ -167,6 +168,7 @@ class PSDLWriter:
         self.tex_warning = 0
         self.tex_warning_2 = 0
         self.ct_warning = False
+        self.vertices_xz = None  # see check_collision_density
 
     def read_blocks(self):
         print("counting blocks...")
@@ -1761,6 +1763,7 @@ class PSDLWriter:
                     raise perimeters[bi]
                 self.perim_points = perimeters[bi]
                 self.process_block_parts(b, bi)
+                self.check_collision_density(b, bi)
             except Exception:
                 if not report.collecting():
                     raise
@@ -1783,6 +1786,29 @@ class PSDLWriter:
             for a in self.shorts_lists:
                 for s in a:
                     file.write_uint16(s)  # unsigned
+
+    def check_collision_density(self, b, bi):
+        # warns when a car in the room would gather more collision polygons than the game can take (see
+        # psdl_collision): the game quits with "Invalid cmd" (e.g. an intersection with many sidewalk segments)
+        if self.vertices_xz is None:
+            # the 2D position of each vertex index of the file (index 0 is the unused first vertex)
+            self.vertices_xz = np.array([(0.0, 0.0)] + [(v[0], v[1]) for v in self.vertices])
+        ids = [p.ID for p in self.perim_points]
+        if not ids:
+            return
+        words = [s for a in self.shorts_lists for s in a]
+        perimeter = self.vertices_xz[ids]
+        n, centre = psdl_collision.max_gathered(words, self.vertices_xz, (perimeter.min(0), perimeter.max(0)))
+        if n <= psdl_collision.WARNING_POLYGONS:
+            return
+        height = float(np.mean([self.vertices[i - 1][2] for i in ids]))
+        kind = "intersection" if any(bp.geo.type == "IS" for bp in b) else None
+        hint = "lower its sidewalk segments" if kind == "intersection" else "use fewer segments"
+        report.warning("block " + str(bi + 1) + " is too dense for the collisions of the game: a car there takes about "
+                       + str(n) + " polygons of the " + str(psdl_collision.MAX_GATHERED_POLYGONS) + " the game holds "
+                       "for all the blocks around it, and MM2 can quit with \"Invalid cmd\"; " + hint,
+                       element=report.element_name(self.block_name(b)), kind=kind,
+                       position=[float(centre[0]), height, float(centre[1])])
 
     def get_bits(self, val, l):
         bits = []

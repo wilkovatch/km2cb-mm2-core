@@ -9,6 +9,7 @@
 | Cable car roads at an intersection | 1 (end of a line), 2 or 4: with 3 or more than 4 the cable cars jump back along their road | Warns (see [Cable cars](cable-cars.md)) |
 | Sections of a road room | About 40 (longer rooms lose their road texture and walls in the game) | Exports a longer road as several rooms, warns. Split the road yourself to choose where |
 | Different textures in the city | 511 in stock MM2 | Warns (see below) |
+| Collision polygons around a car | 256, for all the rooms around it (a room as dense as an intersection with many **Sidewalk segments** goes over) | Warns above about 200 in one room |
 | Texture index of a room with prop rules | Below 255 | Reorders them, or drops the props and warns |
 | Different INST objects | About 600 | Warns above 597 |
 | PSDL vertices | 65536 | |
@@ -35,6 +36,7 @@ Reuse textures. Generated low LOD textures count too: one for each different roa
 | `PHYS.DeclareMover : mover not even in city` | A car is outside of every room | Look for gaps, and for edges not connected to a neighboring room |
 | `Vehicle ... did not have permission to traverse intersection` | The **First in, first out** rule was broken | Try another rule at that intersection |
 | Exception at `0045da58` after "Placing props along road segments" (or "Invalid command" without the hook) | A room with a prop rule uses a texture index of 255 or more | Reduce the textures, or the rooms with prop rules |
+| Many `CollidePolyToLevel - buffer overflow, polys lost (room ...)`, then `Fatal Error: Invalid cmd ...` | A room has too many collision polygons around a car (one of the rooms in those lines, the others are its neighbors). The game then reads the next rooms wrongly and quits | Lower the **Sidewalk segments** of the intersection there (about 10 is plenty), or use fewer segments in that room. The export warns about it |
 | Exception at `004a48d8` after "Loading objects...", then `memMemoryAllocator::FindHeap failed` | Too many different objects | Export fewer elements to PKG, reuse meshes |
 | A crash in the ambient traffic (around `0053a0d2`) | An intersection with more than 11 roads | Reduce the roads there |
 | A crash at `005440c5`, in the update of lane vehicles, often with `memMemoryAllocator::FindHeap failed` | One known cause: a car on a **Freeway** road keeps its lane number when it turns into the next freeway road, so a freeway road with fewer lanes than the one before it overflows | Give the same number of lanes to all the freeway roads that lead into each other, or turn **Freeway** off on the narrower ones (ramps). **Show traffic paths** on the intersection warns about it |
