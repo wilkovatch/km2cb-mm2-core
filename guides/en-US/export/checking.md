@@ -21,6 +21,7 @@ A **warning** means the export finished, but something may not work in the game.
 | Message | What to do |
 |---|---|
 | A room is not exported, with a perimeter error | Check that element and the connections around it |
+| A room is too dense for the collisions of the game | Lower the **Sidewalk segments** of the intersection (about 10 is plenty), or use fewer segments in that room. The game can quit with `Invalid cmd` there. See [Limits](../advanced/limits.md) |
 | Rooms with props use a high texture index | Reduce the textures, or the rooms with prop rules |
 | More than 511 texture references | Reuse textures. See [Limits](../advanced/limits.md) |
 | More than 597 different objects in the INST file | Export fewer elements to PKG, and reuse meshes |
