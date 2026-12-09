@@ -298,6 +298,9 @@ namespace Api {
                 } else if (focus == "prefabs") {
                     await NewCity();
                     await Prefabs();
+                } else if (focus == "anchorFollowing") {
+                    await NewCity();
+                    await AnchorFollowing();
                 } else if (focus == "dependencies") {
                     await NewCity();
                     await Roads();

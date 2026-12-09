@@ -1177,6 +1177,7 @@ namespace History {
                 var roadsBefore = new HashSet<Road>();
                 TerrainPoint anchoredPoint = null;
                 var anchoredPosition = Vector3.Zero;
+                var anchoredLine = -1;
                 Vector3 originalEnd = Vector3.Zero;
                 var jointAreas = new List<(Vector3 center, float radius)>();
                 Vector3 MiddlePoint(int curveIndex) => road.splitLine.Resolve(road.curvePoints[curveIndex]).Value.point;
@@ -1227,6 +1228,7 @@ namespace History {
                         patch.AddPerimeterPoint(null, anchor.GetPoint() + new Vector3(20, 0, 30), true);
                         patch.AddPerimeterPoint(null, anchor.GetPoint() + new Vector3(-20, 0, 30), true);
                         anchoredPoint = patch.GetPerimeterPointsComponents()[0];
+                        anchoredLine = anchor.line;
                     }, () => {
                         anchoredPosition = anchoredPoint.GetPoint();
                         Check("split: the patch point is anchored to the road", !GO.IsNull(anchoredPoint.anchor) && !anchoredPoint.anchor.IsDeleted());
@@ -1324,8 +1326,18 @@ namespace History {
                     Check("split: no control points of the " + typeName + " road parts inside the intersections", pointsInside == 0);
                     Check("split: no middle control points of the " + typeName + " road parts look like road ends", pointsAsEnds == 0);
                     if (anchoredPoint != null) {
-                        Check("split: the anchored patch point stays in place, unanchored", (GO.IsNull(anchoredPoint.anchor) || anchoredPoint.anchor.IsDeleted())
-                            && anchoredPoint.GetPoint().DistanceTo(anchoredPosition) < 0.01f);
+                        //the split hands the anchors of the road to the parts (TerrainAnchorLineManager.HandOff): the point goes to the
+                        //closest anchor of the same line (the parts have their own sections, so it can be several meters away)
+                        var closest = float.MaxValue;
+                        foreach (var part in parts) {
+                            foreach (var a in part.anchorManager.GetTerrainAnchors()) {
+                                if (a.line == anchoredLine) closest = Mathf.Min(closest, a.GetPoint().DistanceTo(anchoredPosition));
+                            }
+                        }
+                        var onAnchor = anchoredPoint.anchor as TerrainAnchor;
+                        Check("split: the anchored patch point follows the parts of the road", !anchoredPoint.IsDeleted() && onAnchor != null && !GO.IsNull(onAnchor)
+                            && !onAnchor.IsDeleted() && onAnchor.manager?.parentObj is Road onRoad && parts.Contains(onRoad) && onAnchor.line == anchoredLine
+                            && anchoredPoint.GetPoint().DistanceTo(anchoredPosition) <= closest + 0.01f);
                         anchoredPoint = null;
                     }
                 }));
