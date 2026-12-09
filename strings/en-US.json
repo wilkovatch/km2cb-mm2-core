@@ -201,6 +201,8 @@
 	"DECAL_NAME": "Name",
 	"DECAL_TEXTURE": "Texture",
 	"DECAL_TEXTURE_TOOLTIP": "The texture of the decal (it must be in the game, e.g. decal_zigzag_l, decal_x_inter_l, r4i_rails_f), tiled along it in square tiles as wide as the decal; its transparent parts show the road",
+	"DECAL_FREE_PLACEMENT": "Free placement",
+	"DECAL_FREE_PLACEMENT_TOOLTIP": "The decal is not put on the ground: it can be moved at any height and rotated on every axis (e.g. a sign on a wall). Turned off, it goes back on the ground, flat",
 	"DECAL_WIDTH": "Width",
 	"DECAL_WIDTH_PH": "1",
 	"DECAL_WIDTH_TOOLTIP": "The width of the decal in metres (the side of the texture tiles)",

@@ -422,6 +422,38 @@ namespace Api {
                 Element().generator.DrawsMesh() && Quad().size.DistanceTo(new Vector3(2, 0, 10)) < 1e-3f && Mathf.Abs(Quad().lift - 0.01f) < 1e-3f);
             var quadMesh = GameEngine.Mesh.RetrieveMesh(GameEngine.Mesh.RetrieveMeshRenderer(GO.GetObject(Element().generator))) as ArrayMesh;
             Check("a single decal faces up", GameEngine.Mesh.GetNormals(quadMesh).All(n => n.Y > 0.99f));
+            //the game gives each pair U 0 then 1 and V the tiles from the first pair, going down the texture (program V = 1 - V)
+            var quadUvs = GameEngine.Mesh.GetUVs(quadMesh);
+            Check("a single decal has the UVs of the game (U 0 then 1, V from 1 down to 1 - the 5 tiles)", quadUvs.Length == 4 &&
+                new[] { new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -4), new Vector2(1, -4) }.Select((uv, i) => uv.DistanceTo(quadUvs[i]) < 1e-4f).All(b => b));
+            //the texture repeats or clamps as its .tex says: the game clamps the decal textures with the flag 0x10000 (one tile,
+            //then the edge row), the others repeat (checked in game 2026-12-09)
+            Vector2 DecalClamp() {
+                var mr = GameEngine.Mesh.RetrieveMeshRenderer(GO.GetObject(Element().generator));
+                var mat = ((mr?.Mesh as ArrayMesh)?.SurfaceGetMaterial(0) ?? mr?.GetSurfaceOverrideMaterial(0) ?? mr?.MaterialOverride) as ShaderMaterial;
+                var value = mat?.GetShaderParameter("_ClampUV") ?? default;
+                return value.VariantType == Variant.Type.Vector2 ? value.AsVector2() : Vector2.Zero;
+            }
+            var texFolder = System.IO.Path.Combine(folder, "texture");
+            System.IO.Directory.CreateDirectory(texFolder);
+            void WriteTex(string name, uint texFlags) { //4x4 RGB (type 17), one mip level
+                using var writer = new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(texFolder, name)));
+                foreach (var v in new ushort[] { 4, 4, 17, 1, 1 }) writer.Write(v);
+                writer.Write(texFlags);
+                writer.Write(new byte[4 * 4 * 3]);
+            }
+            WriteTex("km2test_clamp.tex", 0x18006);
+            WriteTex("km2test_repeat.tex", 0x8007);
+            await Call("state.setParam", new { @ref = id, name = "texture", value = "texture/km2test_clamp.tex" });
+            await Call("city.flush");
+            var clampedDecal = DecalClamp();
+            await Call("state.setParam", new { @ref = id, name = "texture", value = "texture/km2test_repeat.tex" });
+            await Call("city.flush");
+            Check("a single decal clamps a texture whose .tex has the flag 0x10000 and repeats the others",
+                clampedDecal == Vector2.One && DecalClamp() == Vector2.Zero);
+            Check("the decal splines follow the .tex too", types.TryGetValue("decal", out var stripType) &&
+                stripType.typeData.settings.spline?.textureFileWrap == true);
+            await Call("state.setParam", new { @ref = id, name = "texture", value = "texture/decal_zigzag_l.tex" });
             await CheckUndo("rotating and scaling a single decal", () => Call("customElement.movePoint", new { element = id, path = "center", position = new[] { -620, 0, -600 },
                 rotation = new[] { 0, 90, 0 }, scale = new[] { 4, 1, 6 } }));
             await Call("customElement.movePoint", new { element = id, path = "center", position = new[] { -620, 0, -600 }, rotation = new[] { 0, 90, 0 }, scale = new[] { 4, 1, 6 } });
@@ -462,11 +494,70 @@ namespace Api {
             builder.customElementEditorPanel.Terminate();
             await Frames(2);
             Check("closing the editor gives the gizmo back", builder.gizmo.mainTargetRoot == null && builder.gizmo.transformPanel == null);
+            await SingleDecalFreePlacement(id);
             await SingleDecalPresets(id);
             await Call("customElement.delete", new { element = id });
             //kept for the export (see ExportDecalNames)
             await Call("customElement.create", new { type = "decalSingle", name = "Single decal export", state = new { texture = "texture/decal_x_inter_l.tex" },
                 points = new { center = new { position = new[] { -560, 0, -560 }, rotation = new[] { 0, 30, 0 }, scale = new[] { 3, 1, 8 } } } });
+        }
+
+        //free placement (point.freePlacement): not projected, moved and rotated on every axis; turned off, back on the surface, flat
+        async Task SingleDecalFreePlacement(int id) {
+            CustomElement Element() => History.UndoManager.GetAliveElement(id) as CustomElement;
+            TerrainPoint Center() => Element().GetLeaves()[0].leaf.point;
+            var settings = Element().Settings.point;
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            await Call("city.flush");
+            var start = Center().GetPoint();
+            var rotation = Center().GetRotation();
+            //the same rotation, whatever multiple of 360 the angles have
+            bool SameRotation(Vector3 a, Vector3 b) => Mathf.Abs(Mathf.Wrap(a.X - b.X, -180, 180)) < 0.01f && Mathf.Abs(Mathf.Wrap(a.Y - b.Y, -180, 180)) < 0.01f
+                && Mathf.Abs(Mathf.Wrap(a.Z - b.Z, -180, 180)) < 0.01f;
+            Check("a single decal is projected, at a fixed height and turned on Y only while not placed freely", settings.Projects(Element().state) &&
+                !settings.PositionAxes(Element().state)[1] && settings.RotationAxes(Element().state).SequenceEqual(new[] { false, true, false }));
+            await CheckUndo("turning on the free placement of a single decal", () => Call("state.setParam", new { @ref = id, name = "freePlacement", value = true }));
+            builder.SelectObject(Element(), true, null);
+            await Frames(3);
+            Check("placed freely, a single decal isn't projected and moves and turns on every axis, in the gizmo too", !settings.Projects(Element().state) &&
+                settings.PositionAxes(Element().state).All(a => a) && settings.RotationAxes(Element().state).All(a => a) &&
+                builder.gizmo.posAxesAllowed.All(a => a) && builder.gizmo.rotAxesAllowed.All(a => a) && builder.gizmo.SetRotateType == Godot.Key.E);
+            var panel = builder.customElementEditorPanel;
+            bool HasProjectButton() => ((System.Collections.IList)typeof(EditorPanel).GetField("pages", flags).GetValue(panel)).Cast<EditorPanelPage>()
+                .SelectMany(p => p.panel.FindChildren("*", "Button", true, false)).OfType<Godot.Button>().Any(b => b.Text == StringManager.Get("PROJECT_TO_GROUND"));
+            Check("the panel of a freely placed single decal is built again, with Project to ground", HasProjectButton());
+            var lifted = new[] { start.X, start.Y + 3, start.Z };
+            await CheckUndo("lifting and tilting a freely placed single decal", () => Call("customElement.movePoint", new { element = id, path = "center", position = lifted,
+                rotation = new[] { -90, rotation.Y, 0 } }));
+            await Call("city.flush");
+            await Frames(3);
+            var mesh = GameEngine.Mesh.RetrieveMesh(GameEngine.Mesh.RetrieveMeshRenderer(GO.GetObject(Element().generator))) as ArrayMesh;
+            var vertices = GameEngine.Mesh.GetVertices(mesh);
+            var height = vertices.Max(v => v.Y) - vertices.Min(v => v.Y);
+            Check("a freely placed single decal keeps its height and its tilt (pitch -90 stands its length up)", Mathf.Abs(Center().GetPoint().Y - lifted[1]) < 0.01f &&
+                SameRotation(Center().GetRotation(), new Vector3(-90, rotation.Y, 0)) && Mathf.Abs(height - Center().GetScale().Z) < 0.01f);
+            //turned off with the checkbox of the panel: the panel is built again
+            builder.SelectObject(Element(), true, null);
+            await Frames(3);
+            var fields = ((System.Collections.IList)typeof(EditorPanel).GetField("pages", flags).GetValue(panel)).Cast<EditorPanelPage>()
+                .SelectMany(p => (Dictionary<EditorPanelElement, FieldStatus>)p.GetType().GetField("fieldElements", flags).GetValue(p));
+            var freeBox = (Godot.CheckBox)typeof(EditorPanelElements.Checkbox).GetField("checkbox", flags)
+                .GetValue(fields.Single(f => f.Value.fieldName?.EndsWith("freePlacement") == true).Key);
+            Check("the panel of a freely placed single decal shows it checked", panel.ActiveSelf() && freeBox.ButtonPressed);
+            freeBox.ButtonPressed = false;
+            await Call("city.flush");
+            await Frames(3);
+            Check("turned off, the single decal goes back on the surface, turned on Y only", Mathf.Abs(Center().GetPoint().Y - start.Y) < 0.01f &&
+                SameRotation(Center().GetRotation(), new Vector3(0, rotation.Y, 0)));
+            Check("the panel is built again with the axes of the type", !HasProjectButton() && !builder.gizmo.posAxesAllowed[1] &&
+                builder.gizmo.rotAxesAllowed.SequenceEqual(new[] { false, true, false }));
+            await Call("history.undo");
+            await Call("city.flush");
+            Check("undo places it freely again, where it was", settings.IsFree(Element().state) && Mathf.Abs(Center().GetPoint().Y - lifted[1]) < 0.01f &&
+                SameRotation(Center().GetRotation(), new Vector3(-90, rotation.Y, 0)));
+            await Call("history.redo");
+            await Call("city.flush");
+            builder.CloseAllPanels();
         }
 
         async Task SingleDecalPresets(int id) {

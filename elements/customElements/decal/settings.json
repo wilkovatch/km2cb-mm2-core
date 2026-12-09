@@ -38,6 +38,7 @@
 		"textures": [
 			"texture"
 		],
+		"textureFileWrap": true,
 		"texturesMapping": {
 			"strip": [
 				0

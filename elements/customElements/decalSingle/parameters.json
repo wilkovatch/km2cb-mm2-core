@@ -6,6 +6,13 @@
 			"tooltip": "DECAL_TEXTURE_TOOLTIP",
 			"placeholder": "TEXTURE_PH",
 			"type": "texture"
+		},
+		{
+			"name": "freePlacement",
+			"label": "DECAL_FREE_PLACEMENT",
+			"tooltip": "DECAL_FREE_PLACEMENT_TOOLTIP",
+			"type": "bool",
+			"instanceSpecific": true
 		}
 	]
 }

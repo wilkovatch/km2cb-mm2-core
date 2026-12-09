@@ -18,6 +18,7 @@
 			false
 		],
 		"project": true,
+		"freePlacement": "freePlacement",
 		"projectionMask": 136,
 		"scalable": true,
 		"presetScale": true,

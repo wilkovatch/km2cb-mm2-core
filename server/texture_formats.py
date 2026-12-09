@@ -45,6 +45,9 @@ def read_file(path):
     bits = f.read_uint32()
     with_alpha = typ == 14 or typ == 16 or typ == 18;
     fmt = 4 if with_alpha else 3 #RGBA32 or RGBA24
+    #flag 0x10000: the game clamps the texture on both axes instead of repeating it (where it follows the flags, e.g.
+    #in the decals; checked in game 2026-12-09), told to the program as the clamp u and v bits of the format
+    if bits & 0x10000: fmt |= 0x30000
 
     #reported mips are wrong sometimes, check if too big
     max_mips = (int)(math.log(min(width, height), 2) + 1)

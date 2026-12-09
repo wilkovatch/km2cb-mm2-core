@@ -198,9 +198,11 @@ local function stripPairs(points, width)
 end
 
 -- the mesh of strips given as pairs (the texture parameter of the element), each two consecutive pairs as its own tiles,
--- as the game draws them (V up to the length in widths, rounded, at least 1)
+-- as the game draws them (U 0 then 1 across each pair, V up to the length in widths, rounded, at least 1, going down the
+-- texture: program V = 1 - game V)
 local function stripMesh(texture, strips, width)
-    local mesh = { texture = texture, vertices = {}, uvs = {}, triangles = {} }
+    -- fileWrap: the game clamps the decal textures whose file says so (flag 0x10000), the others repeat
+    local mesh = { texture = texture, vertices = {}, uvs = {}, triangles = {}, fileWrap = true }
     local lift = vec3(0, LIFT, 0)
     for _, pairs in ipairs(strips) do
         for i = 1, #pairs - 3, 2 do
@@ -208,7 +210,7 @@ local function stripMesh(texture, strips, width)
             local length = ((a1 + b1) * 0.5 - (a0 + b0) * 0.5):magnitude()
             local tiles = math.max(1, math.floor(length / math.max(width, 0.0001) + 0.5))
             local o = #mesh.vertices
-            for k, v in ipairs({ { a0, 1, 0 }, { b0, 0, 0 }, { a1, 1, tiles }, { b1, 0, tiles } }) do
+            for k, v in ipairs({ { a0, 0, 1 }, { b0, 1, 1 }, { a1, 0, 1 - tiles }, { b1, 1, 1 - tiles } }) do
                 mesh.vertices[o + k] = v[1] + lift
                 mesh.uvs[o + k] = vec2(v[2], v[3])
             end
