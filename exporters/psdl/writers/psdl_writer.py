@@ -29,14 +29,20 @@ class BlockFlag:
 
 
 class PerimeterVert:
-    def __init__(self, ID, blocks):
+    def __init__(self, ID, blocks, inserted=False):
         self.ID = ID
         self.blocks = blocks  # the other blocks with a vertex here (which keeps the point when simplifying)
         self.neighbours = [0]  # the room numbers written with this point, the last one across the edge to the next point
+        self.inserted = inserted  # a vertex of another block that splits a traced edge (see split_shared_edges)
 
 
 PROP_BLOCK_MAX_MAT_ID = 255  # the texture references of the blocks with props need subtype 0 (see process_materials)
 MIN_FACE_AREA = 0.00001  # faces with less area seen from above are not part of the perimeters (see trace_perimeter)
+MAX_SHARED_EDGE_HEIGHT = 2.0  # m, a block along a perimeter edge (seen from above, as the game tests the rooms) is
+                              # across it if it is this close in height at one end of the part along it at least (see
+                              # edge_overlap): the lanes of a road end are 15 cm below the patch it ends on, and terrain
+                              # edges are not straight in height or go apart, while a bridge or a tunnel is on another
+                              # level all along
 
 SectVert = namedtuple("SectVert", "pos ID")
 VertWSects = namedtuple("VertWSects", "pos sects bloc")
@@ -1369,8 +1375,7 @@ class PSDLWriter:
         # so to avoid problems we have to avoid that
         if not bi in self.already_rotated:
             self.already_rotated[bi] = False
-        p1 = self.perim_points[0].ID
-        p2 = self.perim_points[-1].ID
+        p2, p1 = self.traced_edge(0)
         v1 = -1
         v2 = -1
         OK1 = False
@@ -1389,6 +1394,18 @@ class PSDLWriter:
             else:
                 report.warning("a railing on block " + str(bi) + "is on perimeter vertex 0, and the perimeter cannot be rotated automatically, the ingame result will be wrong")
 
+    def traced_edge(self, ip):
+        # the vertices of the traced perimeter edge that the edge from point ip - 1 to point ip is part of (the points
+        # inserted by split_shared_edges are skipped: a railing along the edge goes on along each piece of it)
+        n = len(self.perim_points)
+        end = ip % n
+        while self.perim_points[end].inserted:
+            end = (end + 1) % n
+        start = (ip - 1) % n
+        while self.perim_points[start].inserted:
+            start = (start - 1) % n
+        return self.perim_points[start].ID, self.perim_points[end].ID
+
     def process_part_railc(self, b, bi, bp, bpi, last):
         # Junction tunnel/railing
         prop = bp.geo.properties
@@ -1406,8 +1423,7 @@ class PSDLWriter:
         verts1 = []
         rail_empty = True
         for ip in range(len(self.perim_points)):
-            p1 = self.perim_points[ip].ID
-            p2 = self.perim_points[ip - 1].ID
+            p2, p1 = self.traced_edge(ip)
             v1 = -1
             v2 = -1
             OK1 = False
@@ -1658,20 +1674,28 @@ class PSDLWriter:
         return float(np.linalg.norm(np.subtract(p, np.add(a, t * ab))))
 
     def edge_overlap(self, p0, p1, q0, q1):
-        # the length of the part of the edge p0-p1 that goes along the edge q0-q1 (within shared_edge_tolerance)
-        d = np.subtract(p1, p0)
+        # the length of the part of the edge p0-p1 that goes along the edge q0-q1 (within shared_edge_tolerance seen
+        # from above, and within MAX_SHARED_EDGE_HEIGHT in height at one of its ends)
+        d = np.subtract(p1[:2], p0[:2])
         length = float(np.linalg.norm(d))
         if length < 1e-9:
             return 0.0
         u = d / length
-        tq0 = float(np.dot(np.subtract(q0, p0), u))
-        tq1 = float(np.dot(np.subtract(q1, p0), u))
+        tq0 = float(np.dot(np.subtract(q0[:2], p0[:2]), u))
+        tq1 = float(np.dot(np.subtract(q1[:2], p0[:2]), u))
         lo = max(0.0, min(tq0, tq1))
         hi = min(length, max(tq0, tq1))
         if hi - lo < self.epsilon:
             return 0.0
         tol = self.shared_edge_tolerance
-        if self.point_segment_dist(np.add(p0, lo * u), q0, q1) > tol or self.point_segment_dist(np.add(p0, hi * u), q0, q1) > tol:
+        heights = []
+        for t in (lo, hi):
+            p = np.add(p0, np.subtract(p1, p0) * (t / length))
+            if self.point_segment_dist(p[:2], q0[:2], q1[:2]) > tol:
+                return 0.0
+            tq = (t - tq0) / (tq1 - tq0) if abs(tq1 - tq0) > 1e-9 else 0.0
+            heights.append(abs(p[2] - (q0[2] + (q1[2] - q0[2]) * tq)))
+        if min(heights) > MAX_SHARED_EDGE_HEIGHT:
             return 0.0
         return hi - lo
 
@@ -1702,6 +1726,61 @@ class PSDLWriter:
             return sorted(best, key=lambda bj: (best[bj], -bj))
         door = opposite[:1] or same[:1]
         return [r for r in opposite + same if r not in door] + door
+
+    def split_shared_edges(self, perimeters):
+        # Splits the perimeter edges at the vertices of the other blocks along them (within shared_edge_tolerance seen
+        # from above, farther than spike_width from the ends of the edge, where an edge of the other block goes along
+        # it, see edge_overlap), so that each piece has a single block across it: the game has one neighbour per edge,
+        # and a car near an edge gathers the collision polygons of that neighbour only (cityLevel::GetTouchedNeighbors,
+        # 0x446cd0). With the whole edge given to one block, a car leaving the room across the rest of it fell into the
+        # other block and hit its edge (e.g. an intersection side along a terrain patch and the patch around it, or a
+        # patch along the end of a road, whose lanes are lower than the patch, which got no block at all)
+        cell = 10.0
+        grid = {}  # (cell x, cell y) -> {vertex: [(block, vertex before it, vertex after it)]}
+        for bi, perimeter in enumerate(perimeters):
+            if not isinstance(perimeter, list):
+                continue
+            n = len(perimeter)
+            for k, pv in enumerate(perimeter):
+                v = self.vertices[pv.ID - 1]
+                grid.setdefault((math.floor(v[0] / cell), math.floor(v[1] / cell)), {}).setdefault(pv.ID, []).append(
+                    (bi, perimeter[k - 1].ID, perimeter[(k + 1) % n].ID))
+        tol = self.shared_edge_tolerance
+        for bi, perimeter in enumerate(perimeters):
+            if not isinstance(perimeter, list):
+                continue
+            own = {pv.ID for pv in perimeter}
+            n = len(perimeter)
+            res = []
+            for k in range(n):
+                res.append(perimeter[k])
+                a = self.vertices[perimeter[k].ID - 1]
+                b = self.vertices[perimeter[(k + 1) % n].ID - 1]
+                length = math.hypot(b[0] - a[0], b[1] - a[1])
+                if length < 2 * self.spike_width:
+                    continue
+                ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+                found = []
+                for cx in range(math.floor((min(a[0], b[0]) - tol) / cell), math.floor((max(a[0], b[0]) + tol) / cell) + 1):
+                    for cy in range(math.floor((min(a[1], b[1]) - tol) / cell), math.floor((max(a[1], b[1]) + tol) / cell) + 1):
+                        for vid, places in grid.get((cx, cy), {}).items():
+                            if vid in own:
+                                continue
+                            v = self.vertices[vid - 1]
+                            t = (v[0] - a[0]) * ux + (v[1] - a[1]) * uy
+                            if t <= self.spike_width or t >= length - self.spike_width:
+                                continue
+                            if abs((v[1] - a[1]) * ux - (v[0] - a[0]) * uy) > tol:
+                                continue
+                            if any(self.edge_overlap(a, b, self.vertices[other - 1], v) > 0
+                                   for _, before, after in places for other in (before, after)):
+                                found.append((t, vid))
+                last = 0.0
+                for t, vid in sorted(found):
+                    if t - last >= self.spike_width:  # no pieces thinner than the spikes
+                        res.append(PerimeterVert(vid, [], inserted=True))
+                        last = t
+            perimeters[bi] = res
 
     def assign_neighbours(self, perimeters):
         # The neighbours of the perimeter points, as in the stock cities: a point is written once for each other block
@@ -1749,6 +1828,7 @@ class PSDLWriter:
         # every perimeter first: the neighbours of a point depend on the perimeters of the other blocks
         print("tracing the perimeters...")
         perimeters = [self.block_perimeter(b, bi) for bi, b in enumerate(sorted_blocks)]
+        self.split_shared_edges(perimeters)
         self.assign_neighbours(perimeters)
         for bi in range(len(self.blocks)):
             print("Processing block " + str(bi+1) + " of " + str(len(self.blocks)) + "...")
