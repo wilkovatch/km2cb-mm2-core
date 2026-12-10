@@ -1,5 +1,5 @@
 """Bounded synthetic checks of the neighbours of the PSDL perimeter points (PSDLWriter.split_shared_edges and
-assign_neighbours), no stock data.
+assign_neighbours) and of the sidewalk sections split for their collision normal (split_steep_sw_sections), no stock data.
 
 As in the stock cities, a point is written once for each other room that only touches it, then once with the room across
 the edge to the next point (0 for none): the game takes the last one as the neighbour of that edge. An edge with vertices
@@ -141,6 +141,29 @@ class Neighbours(unittest.TestCase):
         res = neighbours([(x, y) for y in range(2) for x in range(3)], rooms)
         self.assertEqual(res[0][2], [0])  # 5 to 4 (5 is a vertex of room 2)
         self.assertEqual(res[1][3], [1])  # 5 to 2 is room 1's edge 2-5
+
+
+class SidewalkNormals(unittest.TestCase):
+    def split(self, vertices, pairs):
+        writer = PSDLWriter(None, 'x.psdl', False, False)
+        writer.initialize_variables()
+        writer.vertices = vertices
+        return writer.split_steep_sw_sections(pairs)
+
+    def test_inner_corner_on_the_outer_edge(self):
+        # Lublin room 158: inner 1 on the line of outer 2 and 3, heights a few micrometres apart; the game's normal
+        # would be horizontal (an invisible wall), so the section becomes two triangles
+        vertices = [(396, -30, 4.8490844), (390, -30, 4.9990845), (384, -30, 4.9990892), (396, -24, 4.85)]
+        self.assertEqual(self.split(vertices, [(1, 2), (4, 3)]), [(1, 2), (4, 2), (4, 3)])
+
+    def test_same_heights_are_left_as_they_are(self):
+        # the game gives the section an up normal when the first three heights are exactly the same
+        vertices = [(396, -30, 4.85), (390, -30, 5.0), (384, -30, 5.0), (396, -24, 4.85)]
+        self.assertEqual(self.split(vertices, [(1, 2), (4, 3)]), [(1, 2), (4, 3)])
+
+    def test_ordinary_sections_are_left_as_they_are(self):
+        vertices = [(0, 0, 4.85), (0, -3, 5.0), (4, -3, 5.1), (4, 0, 4.95), (8, -3, 5.2), (8, 0, 5.05)]
+        self.assertEqual(self.split(vertices, [(1, 2), (4, 3), (6, 5)]), [(1, 2), (4, 3), (6, 5)])
 
 
 if __name__ == '__main__':

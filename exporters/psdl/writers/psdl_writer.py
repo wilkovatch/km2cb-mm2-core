@@ -37,6 +37,9 @@ class PerimeterVert:
 
 
 PROP_BLOCK_MAX_MAT_ID = 255  # the texture references of the blocks with props need subtype 0 (see process_materials)
+SW_CURB_HEIGHT = 0.15  # m, the game raises the inner sidewalk vertices by it (0x5b17c8)
+MIN_SW_NORMAL_Y = 0.7  # sidewalk sections whose game normal is less steep are split (stock: 0.8 at least)
+MIN_STEEP_SW_AREA = 0.05  # m², smaller sidewalk sections are left as they are
 MIN_FACE_AREA = 0.00001  # faces with less area seen from above are not part of the perimeters (see trace_perimeter)
 MAX_SHARED_EDGE_HEIGHT = 2.0  # m, a block along a perimeter edge (seen from above, as the game tests the rooms) is
                               # across it if it is this close in height at one end of the part along it at least (see
@@ -1020,17 +1023,49 @@ class PSDLWriter:
         if len(uniq_vert_idxs) == 2:
             return self.process_part_sw_cap(b, bi, bp, bpi, last, uniq_vert_idxs)
 
-        if vert_count > 14:
+        # (inner, outer) pairs, written in this order
+        pairs = self.split_steep_sw_sections([(vert_idxs[i + 1], vert_idxs[i]) for i in range(0, vert_count, 2)])
+        if len(pairs) > 7:
             sl.append(self.convert_to_attr(last, 1, 0))
-            sl.append(vert_count//2)
+            sl.append(len(pairs))
         else:
-            sl.append(self.convert_to_attr(last, 1, vert_count//2))
-        for i in range(vert_count):
-            if (i + 1) % 2 == 0:
-                v = i - 1
-            else:
-                v = i + 1
-            sl.append(self.get_vert_index(bp.geo.vertices[v]))
+            sl.append(self.convert_to_attr(last, 1, len(pairs)))
+        for inner, outer in pairs:
+            sl.append(inner)
+            sl.append(outer)
+
+    def sw_game_normal_y(self, a, b, c):
+        # the vertical part of the normal the game gives a sidewalk collision polygon (0x447300): from its first three
+        # vertices (the inner ones raised by the curb), up only if their heights are exactly the same
+        if a[2] == b[2] == c[2]:
+            return 1.0
+        p = [np.array([v[0], v[2], v[1]], dtype=np.float64) for v in (a, b, c)]
+        n = np.cross(p[2] - p[1], p[0] - p[1])
+        length = np.linalg.norm(n)
+        return abs(n[1]) / length if length > 0 else 1.0
+
+    def split_steep_sw_sections(self, pairs):
+        # The game builds the top of the sidewalk section k as the polygon (inner k + curb, outer k, outer k + 1,
+        # inner k + 1) and takes its normal from the first three vertices. If these are on one line seen from above
+        # (e.g. a sidewalk starting with its inner corner on the outer edge) and their heights are not exactly the
+        # same, the normal is horizontal: the section becomes an invisible wall that can also be fallen through
+        # (Lublin room 158). Such a section is written as two triangles split along (inner k + 1, outer k)
+        out = []
+        for k in range(len(pairs)):
+            out.append(pairs[k])
+            if k + 1 == len(pairs):
+                break
+            (i0, o0), (i1, o1) = pairs[k], pairs[k + 1]
+            if i0 == i1 or o0 == o1 or 0 in (i0, o0, i1, o1):
+                continue
+            vi0, vo0, vo1, vi1 = (self.vertices[i - 1] for i in (i0, o0, o1, i1))
+            area = 0.5 * abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in ((vi0, vo0), (vo0, vo1), (vo1, vi1), (vi1, vi0))))
+            if area < MIN_STEEP_SW_AREA:
+                continue
+            curb = (vi0[0], vi0[1], vi0[2] + SW_CURB_HEIGHT)
+            if self.sw_game_normal_y(curb, vo0, vo1) < MIN_SW_NORMAL_Y:
+                out.append((i1, o0))
+        return out
 
     def add_prop_rule(self, bi, bp):
         prop_rule = self.get_prop_rule(bp)
