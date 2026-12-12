@@ -38,10 +38,18 @@ The game can only load about 600 different objects in the INST file. The same me
 | **Landmark** | Visible from every angle, for monuments and other whole objects. It is on by default. Turn it off for facades, which are visible from the front only |
 | **No wheel collision** | Wheels don't collide with the mesh. It only works together with **Landmark** |
 | **Banger** | Creates a banger instead of a static mesh. Don't combine it with **Landmark** or **No wheel collision** |
-| **Multiroom** | Places the mesh in all the rooms its bound touches, as the tunnels of the original cities. The mesh needs a bound file, and it only works with **Landmark** off |
+| **Multiroom** | For meshes over several rooms, as the tunnels of the original cities. The mesh needs a `.bnd` bound file, and it only works with **Landmark** off. See **Meshes over several rooms** below |
 | **Paint job** | Which paint job of the mesh to use |
 
 The exporter warns about combinations that don't work.
+
+### Meshes over several rooms
+
+Wheels only collide with the meshes of the room they are in. A **Landmark** is in a single room, so the wheels go through it in the others. **Multiroom** is for these meshes, such as a tunnel, a ramp or a bridge over several roads.
+
+The game places a **Multiroom** mesh in the rooms next to its own room, but not in its own one. The exporter takes care of this: it gives the mesh a room beside the ones it covers, such as a terrain patch along the road.
+
+The exporter warns when no room is next to all the covered ones. Split the mesh then, or use **Landmark** if it is in a single room. Put the bound file in the `bound` folder of the city, as `<mesh>_BOUND.bnd`, so that the exporter can also use its size.
 
 ## Props along roads
 

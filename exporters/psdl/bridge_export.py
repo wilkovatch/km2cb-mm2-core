@@ -82,8 +82,8 @@ def find_file(folder, name):
     return next((entry for entry in folder.iterdir() if entry.name.lower() == name.lower()), None)
 
 
-def pkg_size(path):
-    # the size of the model, as the Size of the stock banger data
+def pkg_vertices(path):
+    # the vertices of all the meshes of a PKG file
     server = str(Path(__file__).resolve().parents[2] / 'server')
     if server not in sys.path:
         sys.path.append(server)
@@ -102,6 +102,12 @@ def pkg_size(path):
     vertices = [v for o in objects for v in o.get('vertices', [])]
     if not vertices:
         raise ValueError('the model has no vertices')
+    return vertices
+
+
+def pkg_size(path):
+    # the size of the model, as the Size of the stock banger data
+    vertices = pkg_vertices(path)
     return [max(v[i] for v in vertices) - min(v[i] for v in vertices) for i in range(3)]
 
 

@@ -19,7 +19,7 @@ MAX_OBJECTS = (GEOMETRY_SLOTS - RESERVED_GEOMETRY_SLOTS) // SLOTS_PER_OBJECT
 INST_LANDMARK = 1 << 0  # visible from every angle, with a bound if there is one
 INST_BANGER = 1 << 1  # a banger instead of a static instance, checked before the landmark flag
 INST_SIMPLE_COLLISION = 1 << 2  # no wheel collision, read only with the landmark flag
-INST_MULTIROOM = 1 << 5  # placed in all the rooms its bound touches, only without the landmark flag
+INST_MULTIROOM = 1 << 5  # placed in the rooms next to its own that its sphere touches (see multiroom.py), only without the landmark flag
 
 
 def inst_modifiers(paint_job, flags):
