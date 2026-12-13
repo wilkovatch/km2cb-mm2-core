@@ -1852,9 +1852,7 @@ class PSDLWriter:
                 if len(across[k]) == 0:
                     perimeter[k].neighbours.append(0)
 
-    def trace_perimeters(self):
-        # the blocks with their parts in the order of the PSDL, and their perimeters (or the exception of a block that
-        # fails, see block_perimeter), which the scene gets as the game reads them
+    def process_blocks_loop(self):
         sorted_blocks = [self.block_sorted_by_type(["NUL",
                                                     "RAIL", "RAILC",
                                                     "ROADS", "ROADSN", "ROADN", "ROADD", "ROADDN",
@@ -1867,12 +1865,6 @@ class PSDLWriter:
         perimeters = [self.block_perimeter(b, bi) for bi, b in enumerate(sorted_blocks)]
         self.split_shared_edges(perimeters)
         self.assign_neighbours(perimeters)
-        self.scene.perimeters = [[(*self.vertices[p.ID - 1][:2], room) for p in perimeter for room in p.neighbours]
-                                 if isinstance(perimeter, list) else [] for perimeter in perimeters]
-        return sorted_blocks, perimeters
-
-    def process_blocks_loop(self):
-        sorted_blocks, perimeters = self.trace_perimeters()
         for bi in range(len(self.blocks)):
             print("Processing block " + str(bi+1) + " of " + str(len(self.blocks)) + "...")
             b = sorted_blocks[bi]
@@ -2051,20 +2043,12 @@ class PSDLWriter:
             file.write_uint16(self.prop_blocks[i] + 1)
         file.close()
 
-    def read_scene(self):
+    def write(self):
         self.initialize_variables()
         self.read_blocks()
         self.calc_boundaries()
         self.process_vertices()
         self.search_duplicate_vertices()
-
-    def read_perimeters(self):
-        # only the perimeters of the scene, without writing the PSDL
-        self.read_scene()
-        self.trace_perimeters()
-
-    def write(self):
-        self.read_scene()
         self.process_materials()
         self.process_blocks()
         self.report_high_materials()

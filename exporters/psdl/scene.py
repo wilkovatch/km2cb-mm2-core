@@ -99,7 +99,6 @@ class ScenePart(Mesh):
         self.name = name
         self.block = int(last.split('_')[0])  # the room (block) number, 0 for the parts outside of the rooms
         self.type = last.split('_')[1].split('.')[0]
-        self.placed_blocks = None  # the rooms the game draws an INST mesh in, if not its own (see multiroom.py)
         self.is_mesh = bool(element.is_mesh)
         self.source = element.source
         # the transform, in the space of the writers
@@ -164,9 +163,6 @@ class Scene:
     def __init__(self, elements):
         self.parts = sorted((ScenePart(e) for e in elements), key=lambda p: p.name)
         self.blocks = self.get_blocks()
-        # the perimeter of each room, its points (x, y, room across the edge to the next point, see
-        # PSDLWriter.assign_neighbours), set by the PSDL writer
-        self.perimeters = None
 
     def get_blocks(self):
         # the blocks (rooms) that have surfaces, in their order: the PSDL writes only those, so a block number of the

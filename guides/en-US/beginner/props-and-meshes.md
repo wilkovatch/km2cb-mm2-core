@@ -38,18 +38,24 @@ The game can only load about 600 different objects in the INST file. The same me
 | **Landmark** | Visible from every angle, for monuments and other whole objects. It is on by default. Turn it off for facades, which are visible from the front only |
 | **No wheel collision** | Wheels don't collide with the mesh. It only works together with **Landmark** |
 | **Banger** | Creates a banger instead of a static mesh. Don't combine it with **Landmark** or **No wheel collision** |
-| **Multiroom** | For meshes over several rooms, as the tunnels of the original cities. The mesh needs a `.bnd` bound file, and it only works with **Landmark** off. See **Meshes over several rooms** below |
+| **Multiroom** | Places the mesh in the rooms next to its own, but **not in its own**, as the tunnels of the original cities. The mesh needs a `.bnd` bound file, and it only works with **Landmark** off. See **Meshes over several rooms** below |
 | **Paint job** | Which paint job of the mesh to use |
 
 The exporter warns about combinations that don't work.
 
 ### Meshes over several rooms
 
-Wheels only collide with the meshes of the room they are in. A **Landmark** is in a single room, so the wheels go through it in the others. **Multiroom** is for these meshes, such as a tunnel, a ramp or a bridge over several roads.
+Wheels only collide with the meshes of the room they are in, and an INST mesh belongs to one room: the one under its **origin** (the pivot of the model). So the wheels go through a large mesh, such as a ramp or a tunnel, in the other rooms it covers.
 
-The game places a **Multiroom** mesh in the rooms next to its own room, but not in its own one. The exporter takes care of this: it gives the mesh a room beside the ones it covers, such as a terrain patch along the road.
+The simplest solution is to split the mesh into one piece for each room, each with its origin over its own room and **Landmark** on.
 
-The exporter warns when no room is next to all the covered ones. Split the mesh then, or use **Landmark** if it is in a single room. Put the bound file in the `bound` folder of the city, as `<mesh>_BOUND.bnd`, so that the exporter can also use its size.
+**Multiroom** is the other solution, but the game has a limitation: it places the mesh in the rooms next to its own one, and never in its own one. With the origin over the road you drive on, the wheels go through the mesh there. The exporter doesn't correct this or warn about it, so the model must be made for it:
+
+- The origin of the model must be over a room that you don't drive on, such as a terrain patch beside the road.
+- That room must share an edge with all the rooms the mesh covers. The game doesn't look further than the direct neighbors.
+- **Landmark** must be off, and the mesh needs a `<mesh>_BOUND.bnd` file.
+
+After loading the city in the game, the lines `Multiroom instance ... placed in room ...` of `mm2.log` list the rooms where the mesh is.
 
 ## Props along roads
 

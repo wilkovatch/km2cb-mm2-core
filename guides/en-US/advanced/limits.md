@@ -12,6 +12,7 @@
 | Collision polygons around a car | 256, for all the rooms around it (a room as dense as an intersection with many **Sidewalk segments** goes over) | Warns above about 200 in one room |
 | Texture index of a room with prop rules | Below 255 | Reorders them, or drops the props and warns |
 | Different INST objects | About 600 | Warns above 597 |
+| Rooms of an INST mesh | 1, the one under its origin. With **Multiroom**, the ones next to it, without it (see [Props and meshes](../beginner/props-and-meshes.md)) | |
 | PSDL vertices | 65536 | |
 | Paths in a pathset file (prop lines, parked car rows, decal pieces, trains, boats, bridges) | 192 per file | Reports an error, writes the first 192 |
 | Texture names in decals | 31 characters | |

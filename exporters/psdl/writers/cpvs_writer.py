@@ -620,14 +620,11 @@ class CPVSWriter:
         occluders = []
         kinds = []
         for part in self.scene.parts:
-            if part.type == "INST":
-                for block in [part.block] if part.placed_blocks is None else part.placed_blocks:
-                    r = self.scene.block_index(block)
-                    if r >= 0:
-                        targets[r].append(instance_box_top(part))
-                continue
             r = self.scene.block_index(part.block)
             if r < 0:
+                continue
+            if part.type == "INST":
+                targets[r].append(instance_box_top(part))
                 continue
             if part.type not in ("PKG",) and not is_surface(part):
                 continue

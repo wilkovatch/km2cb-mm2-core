@@ -20,8 +20,7 @@ from train_export import export_trains
 from boat_export import export_boats
 from bridge_export import export_bridges
 from parked_car_export import export_parked_cars
-from generated_export import GeneratedExport, search_folders
-from multiroom import place_multiroom_meshes
+from generated_export import GeneratedExport
 from output_layout import OutputLayout
 from ar_packer import ArPacker
 from utils import state_bool, state_val
@@ -119,14 +118,10 @@ class Exporter:
         # are collected (see report.guarded)
         o = self.options
         psdl = self.layout.psdl
-        psdl_writer = PSDLWriter(self.scene, psdl, o['psdl_splitNonCoplanarRoads'], o['psdl_capMaterials'],
-                                 state_bool(self.data.get('cityProperties'), 'assumeMM2Hook'))
         if o['psdl']:
             with report.guarded("the PSDL was not written"):
-                psdl_writer.write()
-        if o['inst'] or o['cpvs']:
-            with report.guarded("the rooms of the Multiroom meshes were not found"):
-                place_multiroom_meshes(self.scene, search_folders(self.data, get_common_dir()), psdl_writer.read_perimeters)
+                PSDLWriter(self.scene, psdl, o['psdl_splitNonCoplanarRoads'], o['psdl_capMaterials'],
+                           state_bool(self.data.get('cityProperties'), 'assumeMM2Hook')).write()
         if o['cpvs']:
             with report.guarded("the CPVS was not written"):
                 CPVSWriter(self.scene, psdl, o['cpvs_accurate']).write()

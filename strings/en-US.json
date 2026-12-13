@@ -408,7 +408,7 @@
 	"INST_BANGER": "Banger",
 	"INST_BANGER_TOOLTIP": "Creates a banger instead of a static mesh. Don't combine it with Landmark or No wheel collision",
 	"INST_MULTIROOM": "Multiroom",
-	"INST_MULTIROOM_TOOLTIP": "For meshes over several rooms, as the tunnels of the original cities. The game places the mesh in the rooms next to its own, not in its own one, so the exporter gives it a room beside the ones it covers. The mesh needs a .bnd bound file. Only works with Landmark unchecked",
+	"INST_MULTIROOM_TOOLTIP": "Places the mesh in the rooms next to the one under its origin, but not in that one: there the wheels go through it. For meshes over several rooms with their origin over a room beside them, as the tunnels of the original cities. The mesh needs a .bnd bound file. Only works with Landmark unchecked",
 	"INST_PAINT_JOB": "Paint job",
 	"INST_PAINT_JOB_TOOLTIP": "Which paint job of the mesh to use, from 0 to 255. Facades of the original cities use it to vary their look",
 	"CREATE_INDIVIDUAL_PROP": "Individual prop",
